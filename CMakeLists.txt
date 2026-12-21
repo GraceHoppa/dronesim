@@ -1,0 +1,45 @@
+cmake_minimum_required(VERSION 3.16)
+project(dronesim C CXX)
+
+set(CMAKE_C_STANDARD 99)
+set(CMAKE_CXX_STANDARD 17)
+if(NOT CMAKE_BUILD_TYPE)
+  set(CMAKE_BUILD_TYPE Release)
+endif()
+set(CMAKE_C_FLAGS_RELEASE "-O2")
+set(CMAKE_CXX_FLAGS_RELEASE "-O2")
+
+if(EXISTS ${CMAKE_SOURCE_DIR}/src/sim.c AND EXISTS ${CMAKE_SOURCE_DIR}/src/cfg.c AND EXISTS ${CMAKE_SOURCE_DIR}/src/cli.c)
+  # Новое ядро: библиотека с API из src/sim.h
+  add_library(dronesim_core STATIC src/sim.c src/cfg.c)
+  target_include_directories(dronesim_core PUBLIC src)
+  target_link_libraries(dronesim_core PUBLIC m)
+  target_compile_options(dronesim_core PRIVATE -Wall -Wextra)
+
+  # Betaflight: импорт/экспорт CLI и мост к SITL (если модули есть)
+  foreach(extra bfcli bf_sitl)
+    if(EXISTS ${CMAKE_SOURCE_DIR}/src/${extra}.c)
+      target_sources(dronesim_core PRIVATE src/${extra}.c)
+    endif()
+  endforeach()
+
+  add_executable(dronesim src/cli.c)
+  target_link_libraries(dronesim PRIVATE dronesim_core)
+  target_compile_options(dronesim PRIVATE -Wall -Wextra)
+
+  option(DRONESIM_GUI "Собрать GUI (нужны glfw и OpenGL)" ON)
+  if(DRONESIM_GUI AND EXISTS ${CMAKE_SOURCE_DIR}/gui/CMakeLists.txt)
+    add_subdirectory(gui)
+  endif()
+
+  if(EXISTS ${CMAKE_SOURCE_DIR}/tests/CMakeLists.txt)
+    enable_testing()
+    add_subdirectory(tests)
+  endif()
+else()
+  # Ядро ещё не разобрано на библиотеку (см. TODO.md, задача P0-1): собираем старый монолит
+  message(STATUS "src/sim.c ещё нет — собираю монолитный src/dronesim.c")
+  add_executable(dronesim src/dronesim.c)
+  target_link_libraries(dronesim PRIVATE m)
+  target_compile_options(dronesim PRIVATE -Wall -Wextra)
+endif()
