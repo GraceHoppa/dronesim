@@ -42,7 +42,7 @@ typedef struct {
     double prop_d_in, ct0, cp0, j0, prop_j, imb_gmm;
     /* flight controller */
     double gyro_hz, pid_denom, gyro_noise, gyro_bias, gyro_lpf, dterm_lpf, rpm_harm, rpm_q, spi_mhz,
-           gyro_bytes, P[3], I[3], D[3], F[3], rc_center[3], rc_max[3], rc_expo[3], pidsum_lim,
+           gyro_bytes, P[3], I[3], D[3], F[3], rates_type, rc_center[3], rc_max[3], rc_expo[3], pidsum_lim,
            iterm_lim, idle, airmode, rc_smooth;
     /* receiver */
     double rx_hz, rx_baud, rx_bytes, rx_air_ms;

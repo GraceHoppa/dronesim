@@ -51,11 +51,19 @@ double rate_curve(double x, double c, double m, double e) {
     double ax = fabs(x);
     return x * c + (m - c) * ax * (pow(x, 5) * e + x * (1 - e));
 }
-static double rate_inv(double r, double c, double m, double e) {
+/* stick -> deg/s for one axis, by the configured rates type */
+static double stick_rate(const Cfg *c, int a, double x) {
+    if (c->rates_type != 0) return rate_curve(x, c->rc_center[a], c->rc_max[a], c->rc_expo[a]);
+    double ax = fabs(x), e = c->rc_expo[a], rc = c->rc_center[a];
+    x = x * ax * ax * ax * e + x * (1 - e);
+    if (rc > 2) rc += 14.54 * (rc - 2);
+    return 200 * rc * x / clampd(1 - ax * c->rc_max[a], 0.01, 1);
+}
+static double rate_inv(const Cfg *c, int a, double r) {
     double lo = -1, hi = 1;
-    if (r >= rate_curve(1, c, m, e)) return 1;
-    if (r <= rate_curve(-1, c, m, e)) return -1;
-    for (int i = 0; i < 40; i++) { double mid = (lo + hi) / 2; if (rate_curve(mid, c, m, e) < r) lo = mid; else hi = mid; }
+    if (r >= stick_rate(c, a, 1)) return 1;
+    if (r <= stick_rate(c, a, -1)) return -1;
+    for (int i = 0; i < 40; i++) { double mid = (lo + hi) / 2; if (stick_rate(c, a, mid) < r) lo = mid; else hi = mid; }
     return (lo + hi) / 2;
 }
 
@@ -355,9 +363,9 @@ static void step(Sim *s) {
                 double rc[3];
                 for (int a = 0; a < 3; a++) rc[a] = c->p_att * ang * ax_b[a] * 180 / PI;
                 rc[2] += -c->p_yaw * yaw * 180 / PI;
-                cmd[0] = rate_inv(rc[0], c->rc_center[0], c->rc_max[0], c->rc_expo[0]);
-                cmd[1] = rate_inv(rc[1], c->rc_center[1], c->rc_max[1], c->rc_expo[1]);
-                cmd[2] = rate_inv(-rc[2], c->rc_center[2], c->rc_max[2], c->rc_expo[2]);
+                cmd[0] = rate_inv(c, 0, rc[0]);
+                cmd[1] = rate_inv(c, 1, rc[1]);
+                cmd[2] = rate_inv(c, 2, -rc[2]);
                 double Tz = fmax(0, dot(F, zb));
                 cmd[3] = clampd(s->thr_h * sqrt(Tz / G0) + (s->thr_h > 0 ? 0 : 0), 0, 1);
                 if (goto_ev && goto_ev->a[2] < 0 && pos[2] < c->leg_h + 0.01) cmd[3] = 0;
@@ -391,9 +399,9 @@ static void step(Sim *s) {
             if (++s->gcount % (int)c->pid_denom == 0) {
                 double rcv[4];
                 for (int a = 0; a < 4; a++) rcv[a] = pt1(&rcs[a], stick[a]);
-                sp[0] = rate_curve(rcv[0], c->rc_center[0], c->rc_max[0], c->rc_expo[0]);
-                sp[1] = rate_curve(rcv[1], c->rc_center[1], c->rc_max[1], c->rc_expo[1]);
-                sp[2] = -rate_curve(rcv[2], c->rc_center[2], c->rc_max[2], c->rc_expo[2]);
+                sp[0] = stick_rate(c, 0, rcv[0]);
+                sp[1] = stick_rate(c, 1, rcv[1]);
+                sp[2] = -stick_rate(c, 2, rcv[2]);
                 double thr = clampd(rcv[3], 0, 1);
                 if (thr > 0.25) s->latched = 1;
                 double pid[3];

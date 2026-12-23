@@ -31,6 +31,7 @@ void cfg_defaults(Cfg *c) {
         c->P[a] = P[a]; c->I[a] = I[a]; c->D[a] = D[a]; c->F[a] = F[a];
         c->rc_center[a] = 70; c->rc_max[a] = 670; c->rc_expo[a] = 0.54;
     }
+    c->rates_type = 3;
     c->pidsum_lim = 500; c->iterm_lim = 400; c->idle = 0.055; c->airmode = 1; c->rc_smooth = 60;
     c->rx_hz = 500; c->rx_baud = 420000; c->rx_bytes = 26; c->rx_air_ms = 1.0;
     c->bec5_a_max = 2.0; c->bec5_eff = 0.85; c->load5_a = 0.45; c->bec9_a_max = 2.0; c->bec9_eff = 0.88;
@@ -143,8 +144,9 @@ static const CfgField fields[] = {
     F("I", I, G_FC, "I gains", "Коефіцієнти I", "", "Roll, pitch, yaw, Betaflight scale.", "Крен, тангаж, рискання, шкала Betaflight.", 0, 250),
     F("D", D, G_FC, "D gains", "Коефіцієнти D", "", "Roll, pitch, yaw, Betaflight scale.", "Крен, тангаж, рискання, шкала Betaflight.", 0, 250),
     F("F", F, G_FC, "Feedforward", "Feedforward", "", "Roll, pitch, yaw, Betaflight scale.", "Крен, тангаж, рискання, шкала Betaflight.", 0, 1000),
-    F("rc_center", rc_center, G_FC, "Rates: centre", "Рейти: центр", "", "Actual: centre sensitivity, deg/s.", "Actual: чутливість у центрі, °/с.", 0, 2000),
-    F("rc_max", rc_max, G_FC, "Rates: maximum", "Рейти: максимум", "", "Actual: full-stick rate, deg/s.", "Actual: швидкість на повному стіку, °/с.", 0, 2000),
+    F("rates_type", rates_type, G_FC, "Rates type", "Тип рейтів", "", "Betaflight numbering: 0 = Betaflight, 3 = Actual.", "Нумерація Betaflight: 0 = Betaflight, 3 = Actual.", 0, 3),
+    F("rc_center", rc_center, G_FC, "Rates: centre", "Рейти: центр", "", "Actual: centre sensitivity, deg/s. Betaflight: rc_rate, 1.0 = 100 in the CLI.", "Actual: чутливість у центрі, °/с. Betaflight: rc_rate, 1.0 = 100 у CLI.", 0, 2000),
+    F("rc_max", rc_max, G_FC, "Rates: maximum", "Рейти: максимум", "", "Actual: full-stick rate, deg/s. Betaflight: super rate, 0.7 = 70 in the CLI.", "Actual: швидкість на повному стіку, °/с. Betaflight: super rate, 0.7 = 70 у CLI.", 0, 2000),
     F("rc_expo", rc_expo, G_FC, "Rates: expo", "Рейти: експонента", "", "Softens the centre.", "Пом'якшує центр.", 0, 1),
     F("pidsum_lim", pidsum_lim, G_FC, "PID sum limit", "Обмеження суми PID", "", "", "", 100, 1000),
     F("iterm_lim", iterm_lim, G_FC, "I-term limit", "Обмеження I", "", "", "", 0, 500),
