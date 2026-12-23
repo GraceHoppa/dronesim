@@ -1,8 +1,9 @@
 CC ?= cc
 CFLAGS ?= -O2 -Wall -Wextra
+SRC = src/sim.c src/cfg.c src/cli.c
 
-dronesim: src/dronesim.c
-	$(CC) $(CFLAGS) -o $@ $< -lm
+dronesim: $(SRC) src/sim.h
+	$(CC) -std=c99 $(CFLAGS) -o $@ $(SRC) -lm
 
 clean:
 	rm -f dronesim flight.csv flight.png
