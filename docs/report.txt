@@ -1,53 +1,53 @@
 
-══════ dronesim: отчёт о нагрузках ══════
-Полёт 27.0 с без краша. Макс. высота 33.7 м, макс. скорость 23.9 м/с
+══════ dronesim: load report ══════
+Flew 27.0 s without a crash. Max height 34.4 m, max speed 23.9 m/s
 
-Батарея 6S 1100 мА·ч 120C
-  мгновенно: ток до 344 А, ячейка проседала до 2.78 В, обратный ток до 90 А (миллисекунды)
-  пачка: ток, среднее за 0.1 с (предел = C с наклейки)    132.26 C      предел 120.0    [ПЕРЕГРУЗ]
-  длительно: ток, среднее за 5 с (реально ~C/3)     17.77 C      предел 40.0     [OK]
-  мин. напряжение ячейки, среднее за 0.1 с      3.56 В     предел 3.0      [OK]
-  рекуперация в батарею, среднее за 0.1 с      0.00 А     предел 30.0     [OK]
-  температура батареи            11.88 °C    предел 65.0     [OK]
-  съедено ёмкости                     5.41 %      предел 80.0     [OK]
-  потери в проводе+XT60 пиковые: 242.1 Вт (R=2.05 мОм, L=84 нГн)
+Battery 6S 1200 mAh 120C
+  instant: up to 348 A, cell down to 2.77 V, reverse current up to 92 A (milliseconds)
+  burst current, 0.1 s average (limit = label C)          120.29 C    limit 120.0   [OVERLOAD]
+  sustained current, 5 s average (real ~C/3)               16.08 C    limit 40.0    [OK]
+  lowest cell voltage, 0.1 s average                        3.57 V    limit 3.0     [OK]
+  regeneration into battery, 0.1 s average                  0.00 A    limit 30.0    [OK]
+  battery temperature                                      11.86 °C   limit 65.0    [OK]
+  capacity used                                             4.87 %    limit 80.0    [OK]
+  peak loss in leads+XT60: 248.0 W (R=2.05 mΩ, L=84 nH)
 
-Шина ESC и конденсатор 1000 мкФ 35 В
-  макс. напряжение шины (звон LC/рекуперация)     27.08 В     предел 35.0     [OK]
-  мин. напряжение шины (мгновенно): 16.00 В
-  пульсации тока через конденсатор, RMS за 10 с      4.20 А     предел 2.6      [ПЕРЕГРУЗ]
-  пульсации напряжения на шине от ШИМ: до 1.98 В размах
+ESC bus and 1000 µF 35 V capacitor
+  highest bus voltage (LC ringing, regeneration)           27.15 V    limit 35.0    [OK]
+  lowest bus voltage (instant): 15.90 V
+  capacitor ripple current, RMS over 10 s                   4.25 A    limit 2.6     [OVERLOAD]
+  PWM ripple on the bus: up to 2.07 V peak to peak
 
-ESC (канал) 55 А / 65 А пачка, MOSFET 40 В, 1.6 мОм
-  мгновенный пик фазного тока: 189 А (на резких сменах газа, миллисекунды)
-  фазный ток, среднее за 0.1 с     49.83 А     предел 65.0     [OK]
-  дольше всего выше продолжительного      0.00 с     предел 10.0     [OK]
-  выброс Vds при выключении FET     40.92 В     предел 40.0     [ПЕРЕГРУЗ]
-  температура MOSFET                    13.59 °C    предел 110.0    [OK]
+ESC (channel) 55 A / 65 A burst, MOSFET 40 V, 1.6 mΩ
+  instant phase current peak: 188 A (hard throttle changes, milliseconds)
+  phase current, 0.1 s average                             49.18 A    limit 65.0    [OK]
+  longest time above continuous rating                      0.00 s    limit 10.0    [OK]
+  Vds spike at FET turn-off                                41.66 V    limit 40.0    [OVERLOAD]
+  MOSFET temperature                                       13.60 °C   limit 110.0   [OK]
 
-Моторы 1950Kv, R=62 мОм, L=14 мкГн
-  ток мотора, среднее за 0.1 с     49.83 А     предел 48.0     [ПЕРЕГРУЗ]
-  температура обмоток            29.39 °C    предел 120.0    [OK]
-  макс. обороты: 38362 об/мин, eRPM 268533
+Motors 1950Kv, R=62 mΩ, L=14 µH
+  motor current, 0.1 s average                             49.18 A    limit 48.0    [OVERLOAD]
+  winding temperature                                      29.62 °C   limit 120.0   [OK]
+  top speed: 38682 rpm, eRPM 270776
 
-Питание полётника
-  BEC 5 В нагрузка                        22.50 %      предел 100.0    [OK]
-  BEC 9 В нагрузка                        27.50 %      предел 100.0    [OK]
-  электроника ест с батареи: 0.36 А (8.3 Вт)
+Electronics power
+  5 V BEC load                                             22.50 %    limit 100.0   [OK]
+  9 V BEC load                                             27.50 %    limit 100.0   [OK]
+  electronics draw from the battery: 0.36 A (8.3 W)
 
-Шины данных
-  SPI гиро: занятость                 11.20 %      предел 90.0     [OK]
-  DShot: кадр от периода PID          34.67 %      предел 100.0    [OK]
-  CRSF UART: занятость                    30.95 %      предел 90.0     [OK]
-  задержка стик->мотор: ~1.79 мс (CRSF 1.62 + ожидание PID 0.12 + DShot 0.042)
+Data buses
+  gyro SPI: busy                                           11.20 %    limit 90.0    [OK]
+  DShot: frame share of the PID period                     56.53 %    limit 100.0   [OK]
+  CRSF UART: busy                                           9.29 %    limit 90.0    [OK]
+  stick to motor delay: ~1.81 ms (CRSF 1.62 + PID wait 0.12 + DShot 0.068)
 
-Полётник
-  шум гиро (вибрации дисбаланса + шум датчика): сырой 0.39 °/с RMS -> после RPM-фильтра и LPF 0.34 °/с
-  дрожь моторов (ВЧ на выходе PID): 2.23% RMS — греет моторы просто так
-  насыщение миксера (airmode урезал PID): 0.08 с
-  висение: газ на моторах 26.9%, ток 7.7 А -> висеть ~6.9 мин до 80% ёмкости
+Flight controller
+  gyro noise (imbalance + sensor): raw 0.39 °/s RMS -> after RPM filter and low-pass 0.34 °/s
+  motor jitter (high frequency in the PID output): 2.36% RMS, wasted as motor heat
+  mixer saturation (airmode cut the PID): 0.08 s
+  hover: 27.1% at the motors, 7.9 A -> ~7.3 min to 80% of capacity
 
-Аэродинамика рядом с поверхностями
-  эффект земли: тяга до x1.50   стена: тянет до 0.04 Н   потолок: до x1.00   вихревое кольцо: тяга -25%
+Aerodynamics near surfaces
+  ground effect: thrust up to x1.50   wall: pulls up to 0.03 N   ceiling: up to x1.00   vortex ring: thrust -25%
 
-Всё по времени: flight.csv  (графики: python3 plot.py flight.csv)
+Everything over time: flight.csv  (plots: python3 plot.py flight.csv)

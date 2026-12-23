@@ -8,7 +8,7 @@ endif()
 set(CMAKE_C_FLAGS_RELEASE "-O2")
 
 # Core library with the API from src/sim.h
-add_library(dronesim_core STATIC src/sim.c src/cfg.c)
+add_library(dronesim_core STATIC src/sim.c src/cfg.c src/replay.c)
 target_include_directories(dronesim_core PUBLIC src)
 target_link_libraries(dronesim_core PUBLIC m)
 target_compile_options(dronesim_core PRIVATE -Wall -Wextra)

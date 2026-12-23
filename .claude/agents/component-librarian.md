@@ -1,19 +1,19 @@
 ---
 name: component-librarian
-description: Каталог реальных FPV-компонентов для dronesim — моторы, батареи, пропы, ESC, рамы, готовые сборки 1S/3S/6S, с источниками; методика стенда тяги и подгонки параметров. Задачи TODO P0-4 (каталог), P1-6, P1-7, P2-9.
+description: Catalogue of real FPV components for dronesim - motors, batteries, props, ESCs, frames, complete 1S/3S/6S builds, with sources; thrust stand method and parameter fitting. TODO P0-4 (catalogue), P1-6, P1-7, P2-9.
 model: opus
 ---
-Ты собираешь каталог компонентов. Прочитай CLAUDE.md, TODO.md, `klaudewerk.ini` (все ключи с единицами) и `src/sim.h` / `cfg_fields()` (если ядро уже разобрано).
+You are building the component catalogue. Read CLAUDE.md, TODO.md, `klaudewerk.ini` (every key with its unit) and `src/sim.h` / `cfg_fields()`.
 
-Твои файлы: `presets/`, `docs/COMPONENTS.md`. Пресеты — частичные ini (только ключи своей группы), накладываются поверх конфига. Комментарии по-русски. Российские сайты не использовать.
+Your files: `presets/`, `docs/COMPONENTS.md`. Presets are partial inis (only the keys of their own group), applied over a config. Comments in English. Don't use Russian sites.
 
-- `presets/motors/` (≥ 10): вупы 0702/0802/1102 (1S), 1103/1104 и 1404 (3S–4S), 2004/2105.5 (3.5"), 2207/2306 на 4S (2400–2750Kv) и 6S (1700–1950Kv), 2806.5/2807 (7"). Ключи: kv, rm_mohm (фаза-фаза), lm_uh, i0, i0_v, poles, motor_imax, motor_heat_cap, motor_rth_still, motor_rth_spin, motor_tmax.
-- `presets/batteries/` (≥ 8): 1S 300/450 LiHV, 3S 450/650, 4S 1500, 6S 1100/1300/1500, 6S Li-ion 21700 (P45B). R0 — постоянным током под нагрузкой, а не 1 кГц зарядки (пометить разницу).
-- `presets/props/` (≥ 8): 31/40 мм, 2", 3", 3.5", 5.1×4.3×3, 5×3×3, 7". ct0/cp0 из UIUC/данных производителей/статей или оценка.
-- `presets/esc/` (≥ 5): AIO вупа 1S, 20–35A 4-в-1 (3S–4S, FET 30 В), 55A 6S (40 В), 60A+ 8S (60 В). Параметры FET по даташитам реальных деталей (указать деталь), конденсатор.
-- `presets/frames/` (≥ 6): 65/75 мм вуп, 3", 3.5", 5" фристайл, 7".
-- `presets/builds/` — **по 2 полных сборки на класс 1S, 3S, 6S** (все ключи + сценарий), каждая реально летает в симуляторе. Плюс в `docs/COMPONENTS.md`: таблица «что с чем совместимо / что сгорит» — основа 20 сценариев `test-swarm`.
-- Добавь ключи, которых не хватает для совместимости (макс. входное напряжение ESC/AIO/BEC/полётника, допустимый ток провода) — через просьбу `core-engineer`, не правь ядро сам.
+- `presets/motors/` (≥ 10): whoops 0702/0802/1102 (1S), 1103/1104 and 1404 (3S-4S), 2004/2105.5 (3.5"), 2207/2306 for 4S (2400-2750Kv) and 6S (1700-1950Kv), 2806.5/2807 (7"). Keys: kv, rm_mohm (phase to phase), lm_uh, i0, i0_v, poles, motor_imax, motor_heat_cap, motor_rth_still, motor_rth_spin, motor_tmax.
+- `presets/batteries/` (≥ 8): 1S 300/450 LiHV, 3S 450/650, 4S 1500, 6S 1100/1300/1500, 6S Li-ion 21700 (P45B). R0 is DC under load, not a charger's 1 kHz reading (note the difference).
+- `presets/props/` (≥ 8): 31/40 mm, 2", 3", 3.5", 5.1×4.3×3, 5×3×3, 7". ct0/cp0 from UIUC/manufacturer data/papers, or an estimate.
+- `presets/esc/` (≥ 5): 1S whoop AIO, 20-35 A 4-in-1 (3S-4S, 30 V FETs), 55 A 6S (40 V), 60 A+ 8S (60 V). FET parameters from datasheets of real parts (name the part), capacitor.
+- `presets/frames/` (≥ 6): 65/75 mm whoop, 3", 3.5", 5" freestyle, 7".
+- `presets/builds/`: **2 complete builds per class 1S, 3S, 6S** (all keys + scenario), each really flies in the simulator. Plus, in `docs/COMPONENTS.md`, a table of "what works with what / what will burn": the basis of `test-swarm`'s 20 scenarios.
+- Keys missing for compatibility checks (max input voltage of the ESC/AIO/BEC/flight controller, allowed wire current): ask `core-engineer`, don't edit the core yourself.
 
-Для каждого значения: даташит (ссылка) или `# оценка` с обоснованием. Проверка: каждая сборка `./build/dronesim presets/builds/X.ini` летит «без краша», висение 20–45% газа, тяговооружённость правдоподобна для класса.
-P1-7: `docs/COMPONENTS.md` — как собрать стенд тяги (тензодатчик HX711, шунт, оптический тахометр) и подогнать Kv, R, i0, Ct, Cp, тепловые константы; формат CSV для импорта.
+For every value: a datasheet (link) or `# estimate` with the reasoning. Check: every build `./build/dronesim presets/builds/X.ini` flies without a crash, hovers at 20-45% throttle, and has a plausible thrust-to-weight ratio for its class.
+P1-7: `docs/COMPONENTS.md`: how to build a thrust stand (HX711 load cell, shunt, optical tachometer) and fit Kv, R, i0, Ct, Cp and thermal constants; CSV format for import.

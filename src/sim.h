@@ -171,6 +171,11 @@ typedef struct { double pct, rpm, thrust_g, i_mot, i_batt, vbus, p_in, g_per_w, 
 int sim_bench(const Cfg *c, BenchRow *rows, int max, double *hover_pct, double *tw);
 void sim_print_bench(const Cfg *c, FILE *f);
 
+/* ───────── log replay (replay.c) ───────── */
+/* Compare the model with a blackbox_decode CSV: prints a summary to f, writes both over time to out.
+   acc_1g: raw accelerometer reading at 1 g. Returns 0, or -1 with the reason on stderr. */
+int replay_run(const Cfg *c, const char *path, const char *out, double acc_1g, FILE *f);
+
 /* Betaflight Actual rates: stick -> deg/s */
 double rate_curve(double x, double center, double max, double expo);
 
