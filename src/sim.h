@@ -98,6 +98,7 @@ typedef struct { double b0, b1, b2, a1, a2, x1, x2, y1, y2; } Bq;
 typedef struct {
     double i, w, ph, temp, tesc, imb, duty, cmd, T, Qa, tau, p_cu, p_fe, p_esc, i_rip, vds_pk;
     double vrs_n, ge, ce, wl, vrs;
+    double i_bus;               /* average current this channel draws from the bus, A */
 } Motor;
 
 typedef struct {

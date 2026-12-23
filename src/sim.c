@@ -117,7 +117,9 @@ void motor_drive(const Sim *s, Motor *M, double vbus, double Qa, double dt) {
     double rds = c->esc_rds_mohm * 1e-3 * (1 + c->esc_rds_tc * (M->tesc - 25));
     double rm = c->rm_mohm * 1e-3 * (1 + 0.00393 * (M->temp - 25));
     double deff = clampd(M->duty - sgn(M->i) * c->esc_dead_ns * 1e-9 * fpwm, 0, 1);
-    double vt = deff * vbus;
+    /* in dead time the current runs through a body diode, so the bus gives nothing and the motor sees -Vf */
+    double vdio = 2 * c->esc_dead_ns * 1e-9 * fpwm * c->esc_vf;
+    double vt = deff * vbus - sgn(M->i) * vdio;
     double di = (vt - (rm + 2 * rds) * M->i - s->ke * M->w) / (c->lm_uh * 1e-6);
     M->Qa = Qa;
     double tau_m = s->ke * M->i;
@@ -135,9 +137,11 @@ void motor_drive(const Sim *s, Motor *M, double vbus, double Qa, double dt) {
     M->i_rip = irip;
     M->p_cu = irms2 * rm;
     M->p_fe = fric * M->w;
-    M->p_esc = 2 * irms2 * rds + 0.5 * vbus * fabs(M->i) * (c->esc_tr_ns + c->esc_tf_ns) * 1e-9 * fpwm
-             + c->esc_vf * fabs(M->i) * 2 * c->esc_dead_ns * 1e-9 * fpwm
-             + 6 * c->esc_qg_nc * 1e-9 * c->esc_vgs * fpwm;
+    double p_sw = 0.5 * vbus * fabs(M->i) * (c->esc_tr_ns + c->esc_tf_ns) * 1e-9 * fpwm
+                + 6 * c->esc_qg_nc * 1e-9 * c->esc_vgs * fpwm;
+    M->p_esc = 2 * irms2 * rds + vdio * fabs(M->i) + p_sw;
+    /* switching, gate and ripple losses aren't in the averaged motor circuit, so the bus pays for them here */
+    M->i_bus = deff * M->i + (p_sw + irip * irip / 12 * (rm + 2 * rds)) / fmax(vbus, 1);
     M->vds_pk = vbus + c->esc_loop_nh * 1e-9 * fabs(M->i + irip / 2) / (c->esc_tf_ns * 1e-9);
     double flow = clampd(M->w / 3000, 0, 1);
     double rthm = c->motor_rth_still + (c->motor_rth_spin - c->motor_rth_still) * flow;
@@ -152,19 +156,23 @@ static Steady steady(const Sim *d, double duty, double vbus, double tmot, double
     Steady s = {0};
     double rds = c->esc_rds_mohm * 1e-3 * (1 + c->esc_rds_tc * (tesc - 25));
     double rm = c->rm_mohm * 1e-3 * (1 + 0.00393 * (tmot - 25));
-    double R = rm + 2 * rds, vt = duty * vbus, lo = 0, hi = vt / d->ke;
+    double f = c->esc_pwm_khz * 1e3;
+    double deff = clampd(duty - c->esc_dead_ns * 1e-9 * f, 0, 1), vdio = 2 * c->esc_dead_ns * 1e-9 * f * c->esc_vf;
+    double R = rm + 2 * rds, vt = fmax(deff * vbus - vdio, 0), lo = 0, hi = vt / d->ke;
     for (int k = 0; k < 80; k++) {
         double w = (lo + hi) / 2, i = (vt - d->ke * w) / R, n = w / (2 * PI);
         double Q = c->cp0 / (2 * PI) * c->rho * n * n * pow(d->D, 5);
         if (d->ke * i - (d->th_hyst + d->k_eddy * w) - Q > 0) lo = w; else hi = w;
     }
     s.w = lo; s.i = (vt - d->ke * s.w) / R;
-    double n = s.w / (2 * PI), f = c->esc_pwm_khz * 1e3;
+    double n = s.w / (2 * PI);
     s.T = c->ct0 * c->rho * n * n * pow(d->D, 4);
-    s.p_cu = s.i * s.i * rm; s.p_fe = (d->th_hyst + d->k_eddy * s.w) * s.w;
-    s.p_esc = 2 * s.i * s.i * rds + 0.5 * vbus * fabs(s.i) * (c->esc_tr_ns + c->esc_tf_ns) * 1e-9 * f
-            + c->esc_vf * fabs(s.i) * 2 * c->esc_dead_ns * 1e-9 * f + 6 * c->esc_qg_nc * 1e-9 * c->esc_vgs * f;
-    s.i_bus = duty * s.i;
+    s.p_fe = (d->th_hyst + d->k_eddy * s.w) * s.w;
+    double irip = vbus * deff * (1 - deff) / (c->lm_uh * 1e-6 * f), irms2 = s.i * s.i + irip * irip / 12;
+    double p_sw = 0.5 * vbus * fabs(s.i) * (c->esc_tr_ns + c->esc_tf_ns) * 1e-9 * f + 6 * c->esc_qg_nc * 1e-9 * c->esc_vgs * f;
+    s.p_cu = irms2 * rm;
+    s.p_esc = 2 * irms2 * rds + vdio * s.i + p_sw;
+    s.i_bus = deff * s.i + (p_sw + irip * irip / 12 * (rm + 2 * rds)) / fmax(vbus, 1);
     return s;
 }
 
@@ -427,7 +435,7 @@ static void step(Sim *s) {
 
         /* ── power path: battery -> leads -> bus capacitor ── */
         double i_load = aux_current(c, fmax(s->vbus, 1));
-        for (int i = 0; i < NM; i++) i_load += m[i].duty * m[i].i;
+        for (int i = 0; i < NM; i++) i_load += m[i].i_bus;
         double vb_oc = c->cells * (cell_ocv(s->soc) - s->v1 / c->cells);
         /* leads (R, L) and battery R0 form one branch; the capacitor with its ESR sits on the bus */
         double di_w = (vb_oc - s->i_wire * (s->r0p + s->Rlead) - s->v_cap) / s->Llead;
