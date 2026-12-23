@@ -1,84 +1,82 @@
-# TODO dronesim — по важности
+# dronesim TODO, by priority
 
-Сверху то, что реально охуенно и нужно сейчас. Внизу «прикольно было бы, но не сейчас».
-Каждая задача: что сделать → как проверить, что сделано. Откуда идея — ссылка на `docs/research/`.
-Агенты для каждой задачи описаны в `.claude/agents/` (см. CLAUDE.md, «Как запустить рой»).
+Each task says what to do and how to check it is done. Background: `docs/research/`.
+Status: `[ ]` not started · `[~]` in progress · `[x]` done
 
-Статус: `[ ]` не начато · `[~]` в работе · `[x]` готово
+## P0: the main thing
 
----
+- [x] **P0-1. Core as a step-by-step library** (`core-engineer`)
+  Checked: flight logs byte-identical to the old program on three scenarios; all report and bench numbers equal.
 
-## P0 — главное, блокирует остальное
+- [ ] **P0-2. Failure model: what burns, shorts or catches fire** (`core-engineer`)
+  Components should really break, and that should affect the flight:
+  - MOSFET: Vds above the limit -> avalanche -> shorted FET (channel gone, short-circuit current, sag); Tj above the limit -> thermal breakdown.
+  - Motor: winding above ~150 °C -> shorted turns (R drops, current rises, motor stops); magnets above Tmax -> Kv shift.
+  - Capacitor: over voltage or overheated -> open circuit (bus spikes grow).
+  - Battery: cell below 2.5 V under load -> damage; above 80 °C -> swelling/fire.
+  - BEC/flight controller/VTX/receiver: input above the allowed voltage -> burnt (a 1S AIO on 6S dies instantly).
+  - Leads/XT60: current above what the wire gauge allows -> insulation heating.
+  Every component gets `health` (ok / degraded / failed) + cause + time. The report gets a failure timeline.
+  Check: "6S on a 1S quad" and "40 V FETs on 8S" fail with a clear cause.
 
-- [ ] **P0-1. Ядро в пошаговую библиотеку** — агент `core-engineer`
-  Разнести `src/dronesim.c` на `src/sim.c` (физика, электрика, полётник, отчёт, стенд) + `src/cfg.c` (ini, метаданные полей с русскими подписями и подсказками) + `src/cli.c` (консоль, поведение как сейчас). API уже описан в `src/sim.h` — реализовать ровно его.
-  Проверка: `cmake` собирает `dronesim_core`; `./dronesim klaudewerk.ini` и `--bench` дают те же цифры, что старый монолит (сравнить отчёты, расхождение < 0.1%).
+- [ ] **P0-3. GUI: assembly bench with a live 3D model** (`gui-builder`)
+  - Builder: pick components from the catalogue or enter your own; clickable power circuit; compatibility check before power-up ("6S battery, but the ESC is rated to 4S").
+  - Components on the 3D model coloured by heat/load, green -> yellow -> red; on failure, smoke or sparks on that component with a label saying what happened.
+  - Wires: battery -> XT60 -> capacitor -> ESC -> motor phases, BEC -> flight controller/VTX/receiver, thickness and colour by current.
+  - 3D: spinning props, thrust vectors, trail, walls/ceiling/ground, orbit and follow camera.
+  - Plots, coloured report, scenario editor, thrust bench, keyboard and USB radio (EdgeTX as a joystick).
+  Stack: Dear ImGui + ImPlot (in `third_party/`) + GLFW + OpenGL 3.3 from the Arch repos.
+  Check: `--screenshot` output has no broken characters or overlaps.
 
-- [ ] **P0-2. Модель отказов: что сгорит, закоротит, вспыхнет** — `core-engineer`
-  Сейчас симулятор только пишет ПЕРЕГРУЗ. Нужно, чтобы компоненты реально ломались и это влияло на полёт:
-  - MOSFET: Vds выше предела → лавинный пробой → КЗ ключа (канал ESC пропал, ток КЗ с шины, просадка) ; Tj > предела → тепловой пробой.
-  - Мотор: обмотка > ~150 °C → межвитковое КЗ (R падает, ток растёт, мотор встаёт); магниты > Tmax → потеря Kv (размагничивание).
-  - Конденсатор: напряжение > номинала или перегрев → вздутие/обрыв (выбросы на шине растут).
-  - Батарея: ячейка < 2.5 В под нагрузкой → повреждение; перегрев > 80 °C → вздутие/возгорание.
-  - BEC/полётник/VTX/приёмник: входное напряжение выше допустимого → сгорели (пример: 1S AIO-плата на 6S сгорает мгновенно).
-  - Провода/XT60: ток выше допустимого для сечения → нагрев изоляции.
-  Каждый компонент получает поле `health` (ok / degraded / failed) + причину + время. В отчёте: хронология отказов.
-  Проверка: сценарии из P0-4 «6S на 1S-дрон» и «40-вольтовые FET на 8S» дают отказ с понятной причиной.
+- [ ] **P0-4. Catalogue of 1S / 3S / 6S builds and 20 compatibility scenarios** (`component-librarian` + `test-swarm`)
+  - 2 real builds per class: 1S (65 and 75 mm whoop), 3S (3" and 3.5"), 6S (5" = klaudewerk, 7" long range). Each component is its own preset with a source and a note on what is estimated.
+  - 20 "what if" scenarios with the expected outcome written down first:
+    1. 6S battery on a 1S whoop -> AIO/ESC burns within milliseconds.
+    2. 1S battery on a 6S quad -> doesn't take off, tiny current.
+    3. 6S on a 4S ESC with 30 V FETs -> breakdown on the first throttle cut.
+    4. 2207 1950Kv on 4S -> sluggish, hover above 50% throttle.
+    5. 2207 2750Kv on 6S -> ESC overload on a punch-out.
+    6. 7" props on 5" motors -> motors overheat.
+    7. 6S 450 mAh battery on a 5" -> sag below 3.0 V/cell, C overload.
+    8. ESC without a capacitor on 6S -> bus spikes above 40 V.
+    9. Long thin battery leads (AWG18, 30 cm) -> losses and spikes.
+    10. −10 °C cold -> battery R up, sag.
+    11-20: prop imbalance, RPM filter off, DShot300 with an 8 kHz PID (doesn't fit), CRSF at 150 Hz, vortex ring at 8 m/s descent, hover 10 cm from a wall, near a ceiling, flip at low throttle, battery at 3.5 V/cell, doubled I-term.
+  Check: `ctest` passes all 20. If not, fix the model, not the test (except documented limitations).
 
-- [ ] **P0-3. GUI: живая 3D-модель + конструктор дрона** — агент `gui-builder`
-  - 3D: дрон в полёте, крутящиеся пропы, векторы тяги, след, стены/потолок/земля, камера-орбита и следование.
-  - **Компоненты на 3D-модели раскрашены по нагреву/нагрузке**: зелёный → жёлтый → красный; при отказе — огонь/дым/искры на том компоненте (ESC, мотор, батарея, конденсатор), подпись что случилось.
-  - **Провода**: батарея → XT60 → конденсатор → ESC → фазы моторов, BEC → полётник/VTX/приёмник. Толщина/цвет по току, анимация тока.
-  - Конструктор: собрать свой дрон из компонентов каталога (P0-5) или вписать свои параметры; схема силовой цепи кликабельна; проверка совместимости до старта (предупреждения: «батарея 6S, а ESC до 4S»).
-  - Графики (ImPlot), отчёт с цветами, редактор сценария, стенд тяги, управление с клавиатуры и с пульта по USB (EdgeTX как джойстик).
-  Стек: Dear ImGui + ImPlot + GLFW + OpenGL 3.3 (уже лежат в `third_party/`). Всё по-русски.
-  Проверка: собирается на Arch (`sudo pacman -S cmake glfw mesa`), скриншоты из `--screenshot` в Xvfb без кракозябр и наездов.
+- [ ] **P0-5. Invariant tests (laws of physics in "wild" conditions)** (`test-swarm`)
+  Energy, charge (∫I = mAh), hover (Σthrust ≈ mg), monotonic bench, similarity laws (Kv, Ct·n²), roll symmetry, free fall, heat never below ambient, fuzzing with random configs (no NaN/Inf, quaternion normalised), determinism, config round trip, crash detection, overloads in the report, ground effect, stick-to-motor delay.
+  Check: `ctest --output-on-failure` green, < 2 min.
 
-- [ ] **P0-4. Каталог сборок 1S / 3S / 6S и 20 сценариев совместимости** — агенты `component-librarian` + `test-swarm`
-  - По 2 реальные сборки на класс: 1S (65 мм вуп, 75 мм вуп), 3S (3" и 3.5"), 6S (5" фристайл = klaudewerk, 7" лонгрейндж). Каждый компонент — отдельный пресет с источником (даташит) и пометкой, что оценено.
-  - 20 сценариев «что будет, если…», с заранее записанным ожидаемым исходом (логика/физика), например:
-    1. 6S батарея на 1S вуп → сгорает AIO/ESC (вход > допустимого) за миллисекунды.
-    2. 1S батарея на 6S квадрик → не взлетает (тяга < веса), ток мизерный.
-    3. 6S на 4S-ESC с 30-вольтовыми FET → пробой на первом же сбросе газа.
-    4. 2207 1950Kv на 4S → вялый, висение > 50% газа.
-    5. 2207 2750Kv (4S-мотор) на 6S → перегрев/перегруз ESC на панче.
-    6. 7" пропы на 5" моторах → ток ↑, перегрев моторов.
-    7. Батарея 6S 450 мАч на 5" → просадка ниже 3.0 В/банку, C-перегруз.
-    8. ESC без конденсатора на 6S → выбросы шины > 40 В.
-    9. Длинные тонкие провода батареи (AWG18, 30 см) → потери и выбросы.
-    10. Холод −10 °C → R батареи ↑, просадка.
-    … ещё 10: перекос дисбаланса пропа, выключенный RPM-фильтр, DShot300 при PID 8 кГц (не влезает), CRSF 150 Гц, вихревое кольцо при спуске 8 м/с, висение у стены 10 см, у потолка, флип с низким газом, разряженная батарея 3.5 В/банку, задвоенный I-term (windup).
-  Проверка: `ctest` — все 20 проходят, т.е. симулятор выдаёт ровно тот исход, что записан заранее. Если нет — чинить модель, а не тест (кроме задокументированных ограничений).
+- [~] **P0-6. Expected against real: Blackbox import** (`core-engineer` + `gui-builder`)
+  Done: `--replay` compares rpm, thrust and battery sag with a Betaflight log and marks anything more than 10% off. Typical error on a synthetic log from the simulator itself: 0.1%.
+  Left: overlay plots "model vs flight" in the GUI.
 
-- [ ] **P0-5. Тесты-инварианты (законы физики в «диких» условиях)** — агент `test-swarm`
-  Энергия (батарея = проп + все потери + ΔE ротора), заряд (∫I = мАч), висение (Σтяга ≈ mg), монотонность стенда, законы подобия (Kv, Ct·n²), симметрия (крен влево/вправо), свободное падение, тепло не ниже окружающей, фаззинг случайными конфигами в пределах полей (нет NaN/Inf, кватернион нормирован), детерминизм, круг сохранения конфига, детект крашей, перегрузы в отчёте, эффект земли, задержка стик→мотор.
-  Проверка: `ctest --output-on-failure` зелёный, < 2 мин.
+- [ ] **P0-7. Low-throttle rpm error found by the replay** (`core-engineer`)
+  On klaudewerk the model reads rpm 15% low at 10-20% duty and 28% low below 10%. Dead time 300 -> 0 ns removes about half of the typical error. To check: real dead time, soft switching when the ripple current reverses, Kv and i0 on the bench, windmilling in forward flight. Needs the quad's weight and a thrust stand (P1-7).
+  Check: median error below 5% in every duty bin on logs not used for the fit.
 
-- [ ] **P0-6. Ожидаемое против реального: импорт Blackbox** — `core-engineer` + `gui-builder`
-  Загрузить лог Betaflight (`.bbl` → `blackbox_decode` → CSV): газ, eRPM (bidir DShot), vbat, ток, гиро. Прогнать те же команды моторов через модель и наложить графики «модель vs полёт». Подсветить, где расходится больше 10%.
-  Проверка: на синтетическом логе (из самого симулятора) расхождение ≈ 0; на реальном — понятный отчёт.
+## P1: adds a lot of realism
 
-## P1 — сильно добавляет реализма
+- [ ] **P1-1. Betaflight CLI import/export (`diff all`)** (`betaflight-integrator`). PID, rates, filters, idle, DShot, bidir, RPM filter, poles. Export: ready `set` commands.
+- [ ] **P1-2. Bridge to Betaflight SITL** (`betaflight-integrator`). UDP 9002/9003/9004. Not lockstep -> pace by the wall clock; then our own lockstep patch + vbat/current/eRPM fields in `fdm_packet` (upstream it).
+- [ ] **P1-3. AM32 SITL / ESCSim: real ESC firmware** (`betaflight-integrator`). `make AM32_SITL_CAN`, DShot over UDP 57733, eRPM back. Four instances; compare with our averaged model.
+- [ ] **P1-4. MOSFET loss tables from ngspice** (`core-engineer`). Offline half-bridge with a vendor model and loop parasitics -> tables E_on/E_off(I, V, Tj) and peak Vds. Cauer chain + shared thermal node of the 4-in-1 board.
+- [ ] **P1-5. Aerodynamics from published formulas** (`core-engineer`). Ground: Yang 2025 F=g₂/(h²+g₁) + levelling moment; ceiling: Hsiao & Chirarattananon 2019; wall: Wall Inspector 2025; VRS: Johnson κ=1.15, range −2v_h<v_z<0 (Veismann 2021). Sources: `docs/research/notes/physics_aero.md`.
+- [ ] **P1-6. 2RC battery + HPPC fit; procedure for measuring IR with DC** (`core-engineer` + `component-librarian`).
+- [ ] **P1-7. Home-made thrust stand: method and CSV import** (`component-librarian`). Load cell + shunt + optical tachometer -> Kv, R, i0, Ct, Cp, thermal constants.
+- [ ] **P1-8. ArduPilot JSON lockstep** (`betaflight-integrator`). `battery{voltage,current}` from our model.
+- [ ] **P1-9. One labelled picture of "what broke where"** (`gui-builder`).
+- [ ] **P1-10. Fit parameters from logs** (Eschmann 2024, least squares) (`core-engineer`).
 
-- [ ] **P1-1. Betaflight: импорт/экспорт CLI (`diff all`)** — `betaflight-integrator`. PID, рейты (ACTUAL точно, остальные пересчётом), фильтры, idle, DShot, bidir, RPM-фильтр, полюса. Экспорт — готовые `set`-команды.
-- [ ] **P1-2. Мост к Betaflight SITL** — `betaflight-integrator`. UDP 9002/9003/9004 (`docs/research/notes/firmware_emulation.md`). SITL не lockstep → темп по настенным часам; затем свой патч lockstep + поля vbat/current/eRPM в `fdm_packet` (апстримнуть).
-- [ ] **P1-3. AM32 SITL / ESCSim — настоящая прошивка ESC** — `betaflight-integrator`. `make AM32_SITL_CAN`, DShot по UDP 57733, eRPM обратно. Четыре экземпляра вместо встроенной модели ESC; сравнить с нашей усреднённой моделью.
-- [ ] **P1-4. Таблицы потерь MOSFET из ngspice** — `core-engineer`. libngspice офлайн: полумост с вендорской моделью (Infineon L3 / VDMOS thermal), паразиты петли → таблицы E_on/E_off(I, V, Tj) и пик Vds. В полёте — интерполяция по таблицам. Cauer-цепочка + общий тепловой узел платы 4-в-1.
-- [ ] **P1-5. Аэродинамика по опубликованным формулам** — `core-engineer`. Земля: Yang 2025 F=g₂/(h²+g₁) + выравнивающий момент; потолок: Hsiao & Chirarattananon 2019; стена: модель всасывания (Wall Inspector 2025); VRS: Johnson κ=1.15, диапазон −2v_h<v_z<0 (Veismann NASA 2021). Источники в `docs/research/notes/physics_aero.md`.
-- [ ] **P1-6. Батарея 2RC + подгонка по HPPC; процедура замера IR постоянным током** — `core-engineer` + `component-librarian`.
-- [ ] **P1-7. Стенд тяги своими руками: методика и импорт CSV** — `component-librarian`. Тензодатчик + шунт + оптический тахометр → подгонка Kv, R, i0, Ct, Cp, тепловых констант.
-- [ ] **P1-8. ArduPilot JSON lockstep** — `betaflight-integrator`. Честный lockstep, `battery{voltage,current}` из нашей модели.
-- [ ] **P1-9. Рендер «что где сломалось» одной картинкой с подписями** — `gui-builder`. Снимок 3D-модели в момент отказа + выноски.
-- [ ] **P1-10. Подгонка параметров по логам** (Eschmann 2024, least squares) — `core-engineer`.
+## P2: cool, but not now
 
-## P2 — прикольно, но не сейчас
-
-- [ ] **P2-1. KiCad**: нарисовать ESC/полумост → экспорт SPICE-нетлиста → прогон через libngspice из dronesim; паразиты платы через KiCad-Parasitics / FastHenry2 / openEMS (gerber2ems).
-- [ ] **P2-2. FMI/FMU**: экспорт dronesim как FMU (fmu4cpp), импорт моторов из OpenModelica (fmi4c). PMSM с 7 тепловыми портами из MSL.
-- [ ] **P2-3. Свой полётник на ESP32-C3 в эмуляторе**: Wokwi (custom chip — IMU по SPI) или Velxio / Espressif QEMU.
-- [ ] **P2-4. Betaflight в Renode на STM32F405** (по образцу ArduPilot `Tools/renode`) — гиро по SPI, DShot таймерами.
-- [ ] **P2-5. Gazebo / MuJoCo как «мир»**: геометрия, контакты, сенсоры, рендер; наш C-код — моторы и электрика (System-плагин).
-- [ ] **P2-6. PyBaMM** для эталонной физической модели батареи (офлайн, сравнить с 2RC).
-- [ ] **P2-7. NeuroBEM-подобная поправка аэродинамики по данным.**
-- [ ] **P2-8. Gerber/3D-модель своей рамы и плат в 3D-вид.**
-- [ ] **P2-9. Пресеты из баз стендов (Tyto/RCbenchmark, miniquadtestbench)** — импорт кривых.
+- [ ] **P2-1. KiCad**: ESC half-bridge -> SPICE netlist -> libngspice; board parasitics via KiCad-Parasitics / FastHenry2 / openEMS (gerber2ems).
+- [ ] **P2-2. FMI/FMU**: export dronesim as an FMU (fmu4cpp), import motors from OpenModelica (fmi4c), PMSM with 7 thermal ports from the MSL.
+- [ ] **P2-3. Own ESP32-C3 flight controller in an emulator**: Wokwi (IMU as a custom SPI chip), Velxio or Espressif QEMU.
+- [ ] **P2-4. Betaflight in Renode on an STM32F405** (following ArduPilot `Tools/renode`): gyro over SPI, DShot by timers.
+- [ ] **P2-5. Gazebo / MuJoCo as the "world"**: geometry, contacts, sensors, rendering; our C code does motors and electrics.
+- [ ] **P2-6. PyBaMM** as a reference battery model (offline, compare with 2RC).
+- [ ] **P2-7. NeuroBEM-like aerodynamic correction from data.**
+- [ ] **P2-8. Gerber/3D model of your own frame and boards in the 3D view.**
+- [ ] **P2-9. Presets from test stand databases (Tyto/RCbenchmark, miniquadtestbench).**

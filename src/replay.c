@@ -198,8 +198,8 @@ int replay_run(const Cfg *c, const char *path, const char *out, double acc_1g, F
                   "  найглибша просадка в лозі: до %.2f В при модельних %.0f А\n"), off_v / sag.n, worst_v, worst_m);
     /* without real current swings the slope is noise */
     if (sag.xx / sag.n - pow(sag.x / sag.n, 2) > 9)
-        fprintf(f, TR("  sag suggests %.1f mΩ for pack and leads (config: %.1f mΩ)\n",
-                      "  за просадкою батарея з дротами має %.1f мОм (у конфігу: %.1f мОм)\n"), -fit_slope(&sag) * 1e3, rtot * 1e3);
+        fprintf(f, TR("  sag suggests very roughly %.0f mΩ for pack and leads (config: %.0f mΩ)\n",
+                      "  за просадкою батарея з дротами має дуже приблизно %.0f мОм (у конфігу: %.0f мОм)\n"), -fit_slope(&sag) * 1e3, rtot * 1e3);
     else fputs(TR("  flight too gentle to estimate pack resistance\n", "  політ занадто спокійний, щоб оцінити опір батареї\n"), f);
     if (has_i) {
         double b = fit_slope(&cur);
