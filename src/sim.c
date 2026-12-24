@@ -2,6 +2,7 @@
  * plus the flight controller, receiver, load report and thrust bench. See README.md for the models. */
 #include "sim.h"
 #include <math.h>
+#include <stdarg.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -97,6 +98,70 @@ static void derive(Sim *s) {
     s->nh = (int)clampd(c->rpm_harm, 0, 3);
 }
 
+/* ───────────────────────── failures ───────────────────────── */
+/* MOSFET numbers that aren't on the first page of a datasheet */
+#define FET_VBR     1.3     /* real breakdown at avalanche current / rated Vds (NXP AN10273 eq. 1, Vishay AN-1005) */
+#define FET_TJ_FAIL 380.0   /* °C, junction temperature that destroys the FET (NXP AN10273, 2.2) */
+#define FET_TAU     5e-3    /* s, junction to case; one pole through the Zth curve of a 5x6 mm FET (BSC010N04LS6), estimate */
+#define FET_R_SHORT 5e-3    /* ohm, burnt FET + the other FET of the half-bridge + copper, estimate */
+#define T_COPPER    1085.0  /* °C, copper melts: a shorted channel gets no hotter. What burns open after that isn't modelled */
+
+const char *sim_part_name(int p) {
+    static const char *const name[][2] = {
+        {"battery", "батарея"}, {"leads", "дроти"}, {"capacitor", "конденсатор"}, {"BEC", "BEC"},
+        {"ESC 1", "ESC 1"}, {"ESC 2", "ESC 2"}, {"ESC 3", "ESC 3"}, {"ESC 4", "ESC 4"},
+        {"motor 1", "мотор 1"}, {"motor 2", "мотор 2"}, {"motor 3", "мотор 3"}, {"motor 4", "мотор 4"}};
+    return p >= 0 && p < PART_N ? name[p][sim_lang == LANG_UK] : "?";
+}
+
+/* Put a part in a worse state and note when and why. Does nothing if it is already that bad. */
+static void fault(Sim *s, int part, int level, const char *fmt, ...) {
+    if (level <= s->health[part]) return;
+    s->health[part] = level;
+    Fault *f = &s->fault[s->nfault++];
+    f->t = sim_time(s); f->part = part; f->level = level;
+    va_list ap; va_start(ap, fmt); vsnprintf(f->why, sizeof f->why, fmt, ap); va_end(ap);
+}
+
+/* MOSFETs: heat in the hottest junction of each channel. Too much voltage kills through that heat too (avalanche). */
+static void check_fets(Sim *s) {
+    const Cfg *c = &s->c;
+    double vbr = FET_VBR * c->esc_fet_v;
+    for (int i = 0; i < NM; i++) {
+        Motor *M = &s->m[i];
+        if (M->g_short > 0) continue;
+        /* two of the six FETs conduct at a time; once commutation is faster than the junction, all six share the heat */
+        double share = M->w * c->poles / 2 * FET_TAU > 1 ? 1.0 / 6 : 1.0 / 2;
+        double p_loss = share * M->p_esc, p_av = 0;
+        if (M->vds_pk > vbr) {
+            /* the loop inductance empties into the FET at every turn-off, E = L*I^2/2 * Vbr/(Vbr - Vbus), in one FET of the pair */
+            double ipk = fabs(M->i) + M->i_rip / 2, e = 0.5 * c->esc_loop_nh * 1e-9 * ipk * ipk * vbr / fmax(vbr - s->vbus, 1);
+            p_av = 2 * share * e * c->esc_pwm_khz * 1e3;
+            fault(s, PART_ESC + i, HEALTH_DEGRADED, TR("Vds spikes to %.0f V, over the breakdown of %.0f V MOSFETs (~%.0f V): avalanche at turn-off",
+                                                       "викиди Vds до %.0f В, вище пробою MOSFET на %.0f В (~%.0f В): лавина при закритті"), M->vds_pk, c->esc_fet_v, vbr);
+        }
+        if (s->vbus > c->esc_fet_v) {
+            /* the bus alone breaks down every FET that is off: 0 A at the rated voltage, Ias at Vbr (straight line, estimate).
+               How far this current pulls the bus down is ignored. */
+            p_av += s->vbus * c->esc_fet_ias * (s->vbus - c->esc_fet_v) / (vbr - c->esc_fet_v);
+            fault(s, PART_ESC + i, HEALTH_DEGRADED, TR("%.1f V bus on %.0f V MOSFETs: they conduct while off (avalanche)",
+                                                       "шина %.1f В на MOSFET %.0f В: проводять закритими (лавина)"), s->vbus, c->esc_fet_v);
+        }
+        M->tj_rise += ((p_loss + p_av) * c->esc_fet_rth - M->tj_rise) / FET_TAU * s->dt;
+        double tj = M->tesc + M->tj_rise;
+        if (tj > c->esc_fet_tj)
+            fault(s, PART_ESC + i, HEALTH_DEGRADED, TR("MOSFET junction over its %.0f °C limit at %.0f A", "кристал MOSFET вище межі %.0f °C при %.0f А"), c->esc_fet_tj, fabs(M->i));
+        if (tj < FET_TJ_FAIL) continue;
+        if (p_av > p_loss)
+            fault(s, PART_ESC + i, HEALTH_FAILED, TR("%.0f V MOSFET shorted: avalanche, %.1f V bus, spikes to %.0f V, junction at %.0f °C",
+                                                     "MOSFET на %.0f В закоротило: лавина, шина %.1f В, викиди до %.0f В, кристал %.0f °C"), c->esc_fet_v, s->vbus, M->vds_pk, tj);
+        else
+            fault(s, PART_ESC + i, HEALTH_FAILED, TR("MOSFET shorted: overheated at %.0f A, %.1f V bus, board %.0f °C, junction %.0f °C",
+                                                     "MOSFET закоротило: перегрів при %.0f А, шина %.1f В, плата %.0f °C, кристал %.0f °C"), fabs(M->i), s->vbus, M->tesc, tj);
+        M->g_short = 1 / FET_R_SHORT;
+    }
+}
+
 /* ───────────────────────── one motor channel ───────────────────────── */
 /* The ESC doesn't jump in duty: slew limit (like ramp-up in ESC firmware) and, if set, a current limit */
 void motor_esc(const Sim *s, Motor *M, double dt) {
@@ -128,6 +193,9 @@ void motor_drive(const Sim *s, Motor *M, double vbus, double Qa, double dt) {
     /* in dead time the current runs through a body diode, so the bus gives nothing and the motor sees -Vf */
     double vdio = 2 * c->esc_dead_ns * 1e-9 * fpwm * c->esc_vf;
     double vt = deff * vbus - sgn(M->i) * vdio;
+    int dead = M->g_short > 0;
+    /* a dead bridge only rectifies: the body diodes let the motor current flow into the bus, never out of it */
+    if (dead) { deff = 0; vt = (vbus + 2 * c->esc_vf) * (M->i > 0 ? -1 : 1); }
     double di = (vt - (rm + 2 * rds) * M->i - s->ke * M->w) / (c->lm_uh * 1e-6);
     M->Qa = Qa;
     double tau_m = s->ke * M->i;
@@ -135,7 +203,9 @@ void motor_drive(const Sim *s, Motor *M, double vbus, double Qa, double dt) {
     if (M->w <= 0 && fabs(tau_m) < s->th_hyst) fric = tau_m;
     M->tau = tau_m - fric;
     double dw = (tau_m - fric - M->Qa) / c->prop_j;
+    double i0 = M->i;
     M->i += di * dt;
+    if (dead && ((i0 > 0 && M->i < 0) || (i0 <= 0 && M->i > 0))) M->i = 0;
     M->w += dw * dt;
     if (M->w < 0) { M->w = 0; if (M->i < 0) M->i = 0; }
 
@@ -151,6 +221,7 @@ void motor_drive(const Sim *s, Motor *M, double vbus, double Qa, double dt) {
     /* switching, gate and ripple losses aren't in the averaged motor circuit, so the bus pays for them here */
     M->i_bus = deff * M->i + (p_sw + irip * irip / 12 * (rm + 2 * rds)) / fmax(vbus, 1);
     M->vds_pk = vbus + c->esc_loop_nh * 1e-9 * fabs(M->i + irip / 2) / (c->esc_tf_ns * 1e-9);
+    if (dead) { M->p_esc = vbus * vbus * M->g_short + 2 * c->esc_vf * fabs(M->i); M->i_bus = -fabs(M->i); M->vds_pk = vbus; }
     double flow = clampd(M->w / 3000, 0, 1);
     double rthm = c->motor_rth_still + (c->motor_rth_spin - c->motor_rth_still) * flow;
     M->temp += ((M->p_cu + M->p_fe) - (M->temp - c->t_amb) / rthm) / c->motor_heat_cap * dt;
@@ -447,10 +518,19 @@ static void step(Sim *s) {
         double vb_oc = c->cells * (cell_ocv(s->soc) - s->v1 / c->cells);
         /* leads (R, L) and battery R0 form one branch; the capacitor with its ESR sits on the bus */
         /* implicit in the current: R/L of the leads is faster than the step, an explicit step rings or blows up */
-        double g = dt / s->Llead;
-        s->i_wire = (s->i_wire + g * (vb_oc - s->v_cap + s->ESR * i_load)) / (1 + g * (s->r0p + s->Rlead + s->ESR));
-        s->v_cap += (s->i_wire - i_load) / s->Cbus * dt;
-        s->vbus = s->v_cap + s->ESR * (s->i_wire - i_load);
+        double g = dt / s->Llead, gs = 0;
+        for (int i = 0; i < NM; i++) gs += m[i].g_short;
+        if (gs > 0) {
+            /* shorted bridges across the bus: the same circuit, implicit in the bus voltage too, a few milliohms are too stiff otherwise */
+            double z = s->ESR + dt / s->Cbus, a = 1 / (1 + z * gs);
+            s->i_wire = (s->i_wire + g * (vb_oc - a * (s->v_cap - z * i_load))) / (1 + g * (s->r0p + s->Rlead + a * z));
+            s->vbus = a * (s->v_cap + z * (s->i_wire - i_load));
+            s->v_cap += (s->i_wire - i_load - gs * s->vbus) / s->Cbus * dt;
+        } else {
+            s->i_wire = (s->i_wire + g * (vb_oc - s->v_cap + s->ESR * i_load)) / (1 + g * (s->r0p + s->Rlead + s->ESR));
+            s->v_cap += (s->i_wire - i_load) / s->Cbus * dt;
+            s->vbus = s->v_cap + s->ESR * (s->i_wire - i_load);
+        }
         s->ibatt = s->i_wire;
         s->vbatt = vb_oc - s->ibatt * s->r0p;
         s->p_lead = s->ibatt * s->ibatt * s->Rlead;
@@ -513,7 +593,9 @@ static void step(Sim *s) {
             double tavg = 0; for (int i = 0; i < NM; i++) tavg += m[i].tesc / NM;
             for (int i = 0; i < NM; i++)
                 m[i].tesc += (m[i].p_esc - (m[i].tesc - c->t_amb) / rthe - 0.5 * (m[i].tesc - tavg)) / c->esc_heat_cap * dt;
+            for (int i = 0; i < NM; i++) m[i].tesc = fmin(m[i].tesc, T_COPPER);
         }
+        check_fets(s);
         for (int a = 0; a < 2; a++) Fb[a] += -c->rotor_drag_k * wsum * vair_b[a];
         Fb[0] += -0.5 * c->rho * c->cda_xy * vair_b[0] * fabs(vair_b[0]);
         Fb[1] += -0.5 * c->rho * c->cda_xy * vair_b[1] * fabs(vair_b[1]);
@@ -671,6 +753,14 @@ int sim_report(const Sim *s, ReportRow *rows, int max) {
     Rep p = {rows, 0, max, ""};
     const char *V = TR("V", "В"), *A = TR("A", "А");
 
+    SECTION("%s", TR("Failures, in order", "Відмови, за часом"));
+    for (int i = 0; i < s->nfault; i++) {
+        const Fault *f = &s->fault[i];
+        INFO("%.4f %s  %s: %s, %s", f->t, TR("s", "с"), sim_part_name(f->part),
+             f->level == HEALTH_FAILED ? TR("FAILED", "ВІДМОВА") : TR("degraded", "пошкоджено"), f->why);
+        if (p.n && p.n <= p.max) { rows[p.n - 1].status = ST_FAULT; rows[p.n - 1].value = f->part; }
+    }
+
     SECTION(TR("Battery %.0fS %.0f mAh %.0fC", "Батарея %.0fS %.0f мА·год %.0fC"), c->cells, c->cap_mah, c->c_rating);
     double c_real = c->c_rating / 3;   /* real LiPo C is usually a third of the label */
     INFO(TR("instant: up to %.0f A, cell down to %.2f V, reverse current up to %.0f A (milliseconds)",
@@ -756,7 +846,7 @@ void sim_print_report(const Sim *s, FILE *f) {
                  sim_time(s), st->alt_max, st->speed_max);
     for (int i = 0; i < n; i++) {
         if (!i || strcmp(r[i].section, r[i - 1].section)) fprintf(f, "\n%s\n", r[i].section);
-        if (r[i].status == ST_INFO) { fprintf(f, "  %s\n", r[i].text); continue; }
+        if (r[i].status == ST_INFO || r[i].status == ST_FAULT) { fprintf(f, "  %s\n", r[i].text); continue; }
         fputs("  ", f); pad(f, r[i].name, 52);
         fprintf(f, " %9.2f ", r[i].value); pad(f, r[i].unit, 3);
         fprintf(f, TR("  limit %-7.1f [%s]\n", "  межа %-7.1f [%s]\n"), r[i].limit, status[sim_lang == LANG_UK][r[i].status]);

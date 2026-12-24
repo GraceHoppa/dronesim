@@ -34,7 +34,7 @@ typedef struct {
     /* ESC */
     double esc_rds_mohm, esc_rds_tc, esc_fet_v, esc_tr_ns, esc_tf_ns, esc_dead_ns, esc_vf, esc_qg_nc,
            esc_vgs, esc_pwm_khz, esc_cont_a, esc_burst_a, esc_loop_nh, esc_heat_cap, esc_rth_still,
-           esc_rth_flow, esc_tmax, esc_lat_us, dshot, bidir, esc_slew, esc_slew_down, esc_ilim;
+           esc_rth_flow, esc_tmax, esc_fet_tj, esc_fet_rth, esc_fet_ias, esc_lat_us, dshot, bidir, esc_slew, esc_slew_down, esc_ilim;
     /* motor */
     double kv, rm_mohm, lm_uh, i0, i0_v, motor_heat_cap, motor_rth_still, motor_rth_spin, motor_tmax,
            motor_imax, poles;
@@ -81,15 +81,23 @@ double *cfg_field_ptr(Cfg *c, const CfgField *f);
 const char *cfg_group_name(int group);   /* NULL past the last group */
 
 /* ───────── report ───────── */
-enum { ST_INFO = 0, ST_OK, ST_WARN, ST_OVER };
+enum { ST_INFO = 0, ST_OK, ST_WARN, ST_OVER, ST_FAULT };
 typedef struct {
     char section[128];
     char name[160];
-    char text[320];      /* rows without a limit (ST_INFO) */
+    char text[320];      /* rows without a limit (ST_INFO) and failures (ST_FAULT; value = the part, PART_*) */
     double value, warn, limit;
     char unit[12];
     int status;
 } ReportRow;
+
+/* ───────── failures ───────── */
+/* Every part that can break. ESC and motor have one entry per channel: PART_ESC + i, PART_MOTOR + i */
+enum { PART_BATT = 0, PART_LEADS, PART_CAP, PART_BEC, PART_ESC, PART_MOTOR = PART_ESC + NM, PART_N = PART_MOTOR + NM };
+enum { HEALTH_OK = 0, HEALTH_DEGRADED, HEALTH_FAILED };
+/* One step down in health. A part can take two of them at most, so the timeline never overflows. */
+typedef struct { double t; int part, level; char why[160]; } Fault;
+const char *sim_part_name(int part);
 
 /* ───────── state ───────── */
 typedef struct { double k, y; } Pt1;
@@ -99,6 +107,8 @@ typedef struct {
     double i, w, ph, temp, tesc, imb, duty, cmd, T, Qa, tau, p_cu, p_fe, p_esc, i_rip, vds_pk;
     double vrs_n, ge, ce, wl, vrs;
     double i_bus;               /* average current this channel draws from the bus, A */
+    double tj_rise;             /* hottest MOSFET junction above tesc, K */
+    double g_short;             /* a shorted half-bridge across the bus, S; 0 = the bridge works */
 } Motor;
 
 typedef struct {
@@ -147,6 +157,8 @@ typedef struct {
     double ext_motor[NM];       /* 0..1, for example from Betaflight SITL */
     int ignore_crash;           /* keep going after a crash */
     Stats st;
+    int health[PART_N];         /* HEALTH_*; when and why is in the timeline */
+    Fault fault[2 * PART_N]; int nfault;   /* timeline, oldest first */
     FILE *log;
     int finished;
 } Sim;

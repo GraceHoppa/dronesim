@@ -19,7 +19,8 @@ void cfg_defaults(Cfg *c) {
     c->esc_rds_mohm = 1.6; c->esc_rds_tc = 0.005; c->esc_fet_v = 40; c->esc_tr_ns = 60; c->esc_tf_ns = 60;
     c->esc_dead_ns = 300; c->esc_vf = 0.8; c->esc_qg_nc = 40; c->esc_vgs = 10; c->esc_pwm_khz = 48;
     c->esc_cont_a = 55; c->esc_burst_a = 65; c->esc_loop_nh = 5; c->esc_heat_cap = 6; c->esc_rth_still = 18;
-    c->esc_rth_flow = 4; c->esc_tmax = 110; c->esc_lat_us = 15; c->dshot = 600; c->bidir = 1;
+    c->esc_rth_flow = 4; c->esc_tmax = 110; c->esc_fet_tj = 175; c->esc_fet_rth = 1; c->esc_fet_ias = 50;
+    c->esc_lat_us = 15; c->dshot = 600; c->bidir = 1;
     c->esc_slew = 0.04; c->esc_slew_down = 0.08; c->esc_ilim = 0;
     c->kv = 1950; c->rm_mohm = 62; c->lm_uh = 14; c->i0 = 1.4; c->i0_v = 10; c->motor_heat_cap = 16;
     c->motor_rth_still = 12; c->motor_rth_spin = 2.5; c->motor_tmax = 120; c->motor_imax = 48; c->poles = 14;
@@ -104,6 +105,9 @@ static const CfgField fields[] = {
     F("esc_rth_still", esc_rth_still, G_ESC, "Cooling, still air", "Охолодження без обдуву", "K/W", "", "", 0.5, 200),
     F("esc_rth_flow", esc_rth_flow, G_ESC, "Cooling, prop wash", "Охолодження з обдувом", "K/W", "", "", 0.2, 200),
     F("esc_tmax", esc_tmax, G_ESC, "Temperature limit", "Гранична температура", "°C", "", "", 50, 175),
+    F("esc_fet_tj", esc_fet_tj, G_ESC, "Junction limit", "Гранична температура кристала", "°C", "Tj max of the MOSFET, from the datasheet.", "Tj max MOSFET, з даташиту.", 100, 200),
+    F("esc_fet_rth", esc_fet_rth, G_ESC, "Junction to board", "Від кристала до плати", "K/W", "RthJC of one MOSFET, from the datasheet.", "RthJC одного MOSFET, з даташиту.", 0.1, 50),
+    F("esc_fet_ias", esc_fet_ias, G_ESC, "Avalanche current", "Лавинний струм", "A", "Current the datasheet tests avalanche energy at.", "Струм, за якого в даташиті міряють лавинну енергію.", 0.5, 200),
     F("esc_lat_us", esc_lat_us, G_ESC, "Command latency", "Затримка команди", "µs", "Processing time in the ESC.", "Час обробки в ESC.", 0, 1000),
     F("dshot", dshot, G_ESC, "DShot speed", "Швидкість DShot", "kbit/s", "150, 300 or 600.", "150, 300 або 600.", 150, 1200),
     F("bidir", bidir, G_ESC, "Bidirectional DShot", "Двонапрямний DShot", "", "1 = the ESC reports RPM for the RPM filter.", "1 = ESC повертає оберти для RPM-фільтра.", 0, 1),

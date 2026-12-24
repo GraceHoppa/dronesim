@@ -63,7 +63,7 @@ Energy taken from the bus is accounted for to within 0.01% on three test scenari
 - **Three-phase commutation:** the BLDC is reduced to an equivalent DC motor.
 - **Air near walls and ceilings:** empirical formulas, not CFD. The vortex ring model is simplified.
 - **Frame resonance:** the frame is perfectly rigid.
-- **Failures:** parts are flagged as overloaded, but don't break yet.
+- **Most failures:** only MOSFETs break so far (avalanche or overheating, then a short across the bus). Other parts are flagged as overloaded, but don't break yet.
 - **Your exact parts:** many values in `klaudewerk.ini` are estimates. Replace them with your own.
 
 ## Scenario
