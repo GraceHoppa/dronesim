@@ -68,6 +68,17 @@ static double rate_inv(const Cfg *c, int a, double r) {
     return (lo + hi) / 2;
 }
 
+/* Lead and connector numbers */
+#define CU_RHO      1.72e-8 /* ohm*m, copper: gives the cross-section from the resistance per metre */
+#define LEAD_G      0.24    /* W/K per metre of AWG12: 66 A take it from 40 to 200 °C in free air. With the 0.3 power of the area it
+                               also gives 27, 37, 51 and 89 A for AWG18, 16, 14 and 10 (TPC Chem-Gard 200 single conductors) */
+#define LEAD_C      7e6     /* J/K per m^3 of copper: 3.45e6 of its own, about doubled by silicone insulation, estimate */
+#define LEAD_T_INS  200.0   /* °C, silicone insulation (UL 3135) */
+#define CONN_G      0.0173  /* W/K, XT60: 35 A through 1.2 mohm heat it by 85 K (Amass XT60H) */
+#define CONN_C      6.0     /* J/K, about 4 g of contacts and 4 g of nylon, estimate */
+#define CONN_TMAX   120.0   /* °C (Amass XT60H) */
+#define T_SOLDER    217.0   /* °C, lead-free solder melts; leaded lets go at 183 */
+
 /* ───────────────────────── derived constants ───────────────────────── */
 static void derive(Sim *s) {
     const Cfg *c = &s->c;
@@ -75,6 +86,8 @@ static void derive(Sim *s) {
     s->D = c->prop_d_in * 0.0254; s->Rp = s->D / 2; s->A = PI * s->Rp * s->Rp;
     s->Rlead = 2 * c->lead_len_m * c->lead_mohm_per_m * 1e-3 + c->xt60_mohm * 1e-3;
     s->Llead = c->lead_len_m * c->lead_nh_per_m * 1e-9;
+    double area = CU_RHO / (c->lead_mohm_per_m * 1e-3);
+    s->lead_g = LEAD_G * pow(area / 3.31e-6, 0.3); s->lead_c = area * LEAD_C;
     s->Cbus = c->cap_uf * 1e-6; s->ESR = c->cap_esr_mohm * 1e-3;
     /* no-load loss P0 = i0*U0 at w0, split evenly: hysteresis (constant torque) and eddy currents (torque ~ w) */
     double w0 = c->kv * c->i0_v * 2 * PI / 60, P0 = c->i0 * c->i0_v;
@@ -229,6 +242,23 @@ static void check_motors(Sim *s) {
         M->shorted = fmax(M->shorted, fmin(WIRE_COIL + (M->temp - c->motor_wire_t) / WIRE_SPREAD, WIRE_MAX));
         M->temp = fmin(M->temp, T_COPPER);
     }
+}
+
+/* Leads and connector: each is one lump, no heat flows into the pads or between them. Silicone doesn't melt, the solder does. */
+static void check_leads(Sim *s) {
+    const Cfg *c = &s->c;
+    double i2 = s->ibatt * s->ibatt;
+    s->tlead += (i2 * c->lead_mohm_per_m * 1e-3 * (1 + 0.00393 * (s->tlead - 20)) - s->lead_g * (s->tlead - c->t_amb)) / s->lead_c * s->dt;
+    s->tconn += (i2 * c->xt60_mohm * 1e-3 - CONN_G * (s->tconn - c->t_amb)) / CONN_C * s->dt;
+    if (s->health[PART_LEADS] == HEALTH_FAILED) return;
+    if (s->tlead > LEAD_T_INS)
+        fault(s, PART_LEADS, HEALTH_DEGRADED, TR("wire over %.0f °C at %.0f A: more than its silicone insulation takes",
+                                                 "дріт понад %.0f °C при %.0f А: більше, ніж тримає силіконова ізоляція"), LEAD_T_INS, s->ibatt);
+    if (s->tconn > CONN_TMAX)
+        fault(s, PART_LEADS, HEALTH_DEGRADED, TR("XT60 over %.0f °C at %.0f A: its nylon softens", "XT60 понад %.0f °C при %.0f А: нейлон м'якне"), CONN_TMAX, s->ibatt);
+    if (fmax(s->tlead, s->tconn) > T_SOLDER)
+        fault(s, PART_LEADS, HEALTH_FAILED, TR("open circuit: %s at %.0f °C, %.0f A, its solder joints melt",
+                                               "обрив: %s %.0f °C, %.0f А, пайка плавиться"), s->tlead > s->tconn ? TR("wire", "дріт") : "XT60", fmax(s->tlead, s->tconn), s->ibatt);
 }
 
 /* BEC numbers */
@@ -434,7 +464,7 @@ void sim_reset(Sim *s, const Cfg *cfg) {
         M->temp = M->tesc = M->tmag = c->t_amb; M->ph = urand(&s->rng) * 2 * PI; M->imb = 0.5 + urand(&s->rng);
         M->ge = M->ce = M->wl = M->vrs = 1;
     }
-    s->soc = c->soc0; s->tbatt = s->tcap = c->t_amb;
+    s->soc = c->soc0; s->tbatt = s->tcap = s->tlead = s->tconn = c->t_amb;
     s->v_cap = s->vbus = s->vbatt = c->cells * cell_ocv(s->soc);
     for (int a = 0; a < 3; a++) s->gbias[a] = c->gyro_bias * (2 * urand(&s->rng) - 1);
     for (int a = 0; a < 3; a++) {
@@ -615,10 +645,12 @@ static void step(Sim *s) {
         /* ── power path: battery -> leads -> bus capacitor ── */
         double i_load = s->fc_off ? 0 : aux_current(c, fmax(s->vbus, 1));
         for (int i = 0; i < NM; i++) i_load += m[i].i_bus;
+        int open = s->health[PART_LEADS] == HEALTH_FAILED;
         double vb_oc = c->cells * (cell_ocv(s->soc) - s->v1 / c->cells);
         /* leads (R, L) and battery R0 form one branch; the capacitor with its ESR sits on the bus */
         /* implicit in the current: R/L of the leads is faster than the step, an explicit step rings or blows up */
-        double g = dt / s->Llead, gs = 0;
+        double g = open ? 0 : dt / s->Llead, gs = 0;
+        if (open) s->i_wire = 0;
         for (int i = 0; i < NM; i++) gs += m[i].g_short;
         double vf = s->health[PART_CAP] == HEALTH_FAILED ? 1e9 : CAP_FORM * c->cap_v_rating;
         int zener = s->v_cap >= vf;   /* the capacitor holds vf and turns the rest of the current into heat */
@@ -637,6 +669,7 @@ static void step(Sim *s) {
             s->vbus = s->v_cap + s->ESR * (s->i_wire - i_load);
         }
         if (s->v_cap > vf) s->v_cap = vf;
+        if (s->v_cap < 0) s->v_cap = 0;   /* the body diodes hold it there */
         s->ibatt = s->i_wire;
         s->vbatt = vb_oc - s->ibatt * s->r0p;
         s->p_lead = s->ibatt * s->ibatt * s->Rlead;
@@ -705,6 +738,7 @@ static void step(Sim *s) {
         check_fets(s);
         check_cap(s);
         check_motors(s);
+        check_leads(s);
         check_bec(s);
         for (int a = 0; a < 2; a++) Fb[a] += -c->rotor_drag_k * wsum * vair_b[a];
         Fb[0] += -0.5 * c->rho * c->cda_xy * vair_b[0] * fabs(vair_b[0]);
@@ -792,6 +826,7 @@ static void step(Sim *s) {
         st->vc_f += kf * (vcell - st->vc_f); if (t > 0.2) st->vc_fmin = fmin(st->vc_fmin, st->vc_f);
         st->t_batt_max = fmax(st->t_batt_max, s->tbatt);
         st->p_lead_max = fmax(st->p_lead_max, s->p_lead);
+        st->t_lead_max = fmax(st->t_lead_max, s->tlead); st->t_conn_max = fmax(st->t_conn_max, s->tconn);
         st->p_esc_max = fmax(st->p_esc_max, s->p_esc_tot); st->p_mot_max = fmax(st->p_mot_max, s->p_mot_tot);
         st->alt_max = fmax(st->alt_max, pos[2]); st->speed_max = fmax(st->speed_max, sqrt(dot(vel, vel)));
         {
@@ -903,6 +938,8 @@ int sim_report(const Sim *s, ReportRow *rows, int max) {
     row(&p, TR("capacity used", "використано ємності"), st->mah / c->cap_mah * 100, "%", 70, 80, 1);
     INFO(TR("peak loss in leads+XT60: %.1f W (R=%.2f mΩ, L=%.0f nH)", "пікові втрати в дротах+XT60: %.1f Вт (R=%.2f мОм, L=%.0f нГн)"),
          st->p_lead_max, s->Rlead * 1e3, s->Llead * 1e9);
+    INFO(TR("hottest: leads %.0f °C (silicone takes %.0f), XT60 %.0f °C (limit %.0f)", "найгарячіше: дроти %.0f °C (силікон тримає %.0f), XT60 %.0f °C (межа %.0f)"),
+         st->t_lead_max, LEAD_T_INS, st->t_conn_max, CONN_TMAX);
 
     SECTION(TR("ESC bus and %.0f µF %.0f V capacitor", "Шина ESC і конденсатор %.0f мкФ %.0f В"), c->cap_uf, c->cap_v_rating);
     row(&p, TR("highest bus voltage (LC ringing, regeneration)", "макс. напруга шини (дзвін LC, рекуперація)"), st->vbus_max, V, 0.8 * c->cap_v_rating, c->cap_v_rating, 1);

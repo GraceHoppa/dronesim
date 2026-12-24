@@ -149,4 +149,15 @@ duration = 66
 event = 2 stick 64 0 0 0 0.45"
 want weak_magnets 'motors 1-4: degraded, magnets at .* Kv 1950 -> 20' 'a minute of overload in summer: Kv shifts for good'
 never weak_magnets 'motor.*FAILED' 'the winding still holds'
+fly thin_leads 'lead_len_m = 0.3
+lead_mohm_per_m = 21
+cap_mah = 3000
+r0_mohm = 1.6
+wall_x = 0
+duration = 6
+event = 0 goto 0 0 3
+event = 2 stick 4 0 0 0 1'
+want thin_leads 'leads: degraded, wire over 200' 'AWG18 at full throttle cooks its insulation'
+want thin_leads 'leads: FAILED, open circuit: wire' 'then its solder joints melt'
+
 exit $bad

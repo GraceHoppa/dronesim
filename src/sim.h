@@ -121,6 +121,7 @@ typedef struct {
            icap_fmax, ib_f5, ib_f5max;
     double gn_raw, gn_filt, gn_n, mo_noise, mo_n;
     double hov_i, hov_thr, hov_n;
+    double t_lead_max, t_conn_max;
     int crash; double crash_t; char crash_why[128];
 } Stats;
 
@@ -132,7 +133,7 @@ enum { PILOT_AUTO = 0, PILOT_MANUAL = 1 };
 typedef struct {
     Cfg c;
     /* derived constants */
-    double ke, D, Rp, A, Rlead, Llead, Cbus, ESR, th_hyst, k_eddy, pid_hz, r0p, r1p, cap_as;
+    double ke, D, Rp, A, Rlead, Llead, Cbus, ESR, th_hyst, k_eddy, pid_hz, r0p, r1p, cap_as, lead_g, lead_c;
     double mx[NM], my[NM], spin[NM];
     double dt, dt_g, dt_pid, dt_rx, rx_lat, dshot_lat, bitrate, thr_h;
     int gyro_every, rx_every, log_every, nh;
@@ -144,6 +145,7 @@ typedef struct {
     /* battery and bus */
     double tcap, p_form;        /* bus capacitor: core, °C; heat from its oxide conducting above the forming voltage, W */
     double v_spike;             /* PWM spikes on top of the averaged bus, V; only once the capacitor is gone, else 0 */
+    double tlead, tconn;        /* battery leads and their connector, °C */
     int fc_off;                 /* the flight controller is dead or has reset: no motor commands, ESCs let go */
     double soc, v1, tbatt, i_wire, v_cap, vbus, vbatt, ibatt, p_lead, p_esc_tot, p_mot_tot, p_cu_tot, p_fe_tot, wall_f;
     double turb[3], gbias[3];
