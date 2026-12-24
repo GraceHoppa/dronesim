@@ -2,7 +2,7 @@
 
 A virtual assembly bench for FPV quads. The electronics are calculated with formulas along the whole chain: battery -> leads/XT60 -> LC bus with a capacitor -> ESC -> BLDC motor -> prop -> 6DOF frame, plus a Betaflight-style flight controller, DShot, CRSF and BECs. The goal: assemble a quad from components, see what is loaded, overloaded or will burn, and check the numbers against real flights. It is an engineering tool, not a game.
 
-The owner is Ysaye: FPV pilot, 5" 6S quad (klaudewerk: SpeedyBee F405 V5 + 55 A 4-in-1), writing their own flight controller on an ESP32-C3, Arch Linux + Hyprland.
+The owner is an FPV pilot, 5" 6S quad (klaudewerk: SpeedyBee F405 V5 + 55 A 4-in-1), writing their own flight controller on an ESP32-C3, Arch Linux + Hyprland.
 
 ## Rules
 - Everything is written in English. User-facing text (program output, GUI, README) also gets a Ukrainian translation: `TR("en", "uk")` in the code, `README.uk.md`. No Russian.
