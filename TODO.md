@@ -19,7 +19,9 @@ Status: `[ ]` not started · `[~]` in progress · `[x]` done
   Every component gets `health` (ok / degraded / failed) + cause + time. The report gets a failure timeline.
   Check: "6S on a 1S quad" and "40 V FETs on 8S" fail with a clear cause.
 
-- [ ] **P0-3. GUI: assembly bench with a live 3D model** (`gui-builder`)
+- [~] **P0-3. GUI: assembly bench with a live 3D model** (`gui-builder`)
+  Done: `dronesim.html`, a browser page running the C core: builds, part sliders, 3D quad coloured by load, limits explained, plots, bench and free hover.
+  Left: component catalogue, failures (needs P0-2), scenario editor, thrust bench table, blackbox overlay, USB radio. Decide whether the desktop version below is still needed.
   - Builder: pick components from the catalogue or enter your own; clickable power circuit; compatibility check before power-up ("6S battery, but the ESC is rated to 4S").
   - Components on the 3D model coloured by heat/load, green -> yellow -> red; on failure, smoke or sparks on that component with a label saying what happened.
   - Wires: battery -> XT60 -> capacitor -> ESC -> motor phases, BEC -> flight controller/VTX/receiver, thickness and colour by current.
@@ -38,7 +40,7 @@ Status: `[ ]` not started · `[~]` in progress · `[x]` done
     5. 2207 2750Kv on 6S -> ESC overload on a punch-out.
     6. 7" props on 5" motors -> motors overheat.
     7. 6S 450 mAh battery on a 5" -> sag below 3.0 V/cell, C overload.
-    8. ESC without a capacitor on 6S -> bus spikes above 40 V.
+    8. ESC without a capacitor on 6S -> bus spikes above 40 V. (Fails today: PWM is averaged, so removing the capacitor changes almost nothing.)
     9. Long thin battery leads (AWG18, 30 cm) -> losses and spikes.
     10. −10 °C cold -> battery R up, sag.
     11-20: prop imbalance, RPM filter off, DShot300 with an 8 kHz PID (doesn't fit), CRSF at 150 Hz, vortex ring at 8 m/s descent, hover 10 cm from a wall, near a ceiling, flip at low throttle, battery at 3.5 V/cell, doubled I-term.

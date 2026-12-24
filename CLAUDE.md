@@ -19,12 +19,14 @@ cmake -B build && cmake --build build -j
 ./build/dronesim klaudewerk.ini --bench            # thrust bench
 ./build/dronesim klaudewerk.ini --replay log.csv   # model against a blackbox_decode CSV
 python3 plot.py flight.csv                         # plots from the log
+web/build.sh                                       # rebuild dronesim.html (clang + lld)
 ```
 Plain `make` works too.
 
 ## Layout
 - `src/sim.h`: **the core API contract**. If you change it, update everyone who uses it.
 - `src/sim.c`: physics, electrics, flight controller, report, bench. `src/cfg.c`: ini and field table. `src/replay.c`: comparison with real logs. `src/cli.c`: command line.
+- `web/`: the live browser page. `page.html` (UI, English + Ukrainian), `web.c` (interface to the core), `shim.h` (libc pieces), `build.sh`. The result is `dronesim.html`: rebuild and commit it after changing the core, `klaudewerk.ini` or `web/`.
 - `third_party/`: Dear ImGui, ImPlot, stb_image_write, fonts.
 - `docs/research/`: research behind the TODO.
 - Planned, not started: `gui/`, `tests/`, `presets/{motors,batteries,props,esc,frames,builds}/`, `src/bfcli.*`, `src/bf_sitl.*`.
@@ -37,7 +39,7 @@ Definitions are in `.claude/agents/`. Run them only when the owner asks. File ow
 | agent | files |
 |---|---|
 | core-engineer | `src/sim.*`, `src/cfg.c`, `src/replay.c`, `src/cli.c`, `CMakeLists.txt`, `Makefile` |
-| gui-builder | `gui/`, `third_party/` |
+| gui-builder | `web/`, `dronesim.html`, `gui/`, `third_party/` |
 | betaflight-integrator | `src/bfcli.*`, `src/bf_sitl.*`, `tools/`, `docs/BETAFLIGHT.md` |
 | test-swarm | `tests/` |
 | component-librarian | `presets/`, `docs/COMPONENTS.md` |

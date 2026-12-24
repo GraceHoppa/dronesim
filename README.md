@@ -6,6 +6,8 @@ A virtual assembly bench for FPV quads. Describe a build, and dronesim calculate
 
 It is an engineering tool, not a flying game.
 
+**See it live:** download [dronesim.html](dronesim.html) and open it in a browser. Pick a build, push the throttle, and see which part goes over its limit first. It is one file with the C core inside, no server needed. `web/build.sh` rebuilds it (needs clang and lld).
+
 ```
 cmake -B build && cmake --build build -j      # or just: make
 ./dronesim klaudewerk.ini --bench             # throttle -> rpm, thrust, currents, g/W, losses
@@ -57,7 +59,7 @@ Energy taken from the bus is accounted for to within 0.01% on three test scenari
 
 ## What is NOT calculated
 
-- **PWM inside a period:** motor current is averaged; ripple and switching losses come from formulas.
+- **PWM inside a period:** motor current is averaged; ripple and switching losses come from formulas. The fast spikes a bus capacitor absorbs are missing, so a build without one looks safer than it is.
 - **Three-phase commutation:** the BLDC is reduced to an equivalent DC motor.
 - **Air near walls and ceilings:** empirical formulas, not CFD. The vortex ring model is simplified.
 - **Frame resonance:** the frame is perfectly rigid.

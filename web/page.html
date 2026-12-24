@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>dronesim bench</title>
+<style>
+:root { --page:#f9f9f9; --card:#fff; --ink:#191919; --ink2:#666; --line:#e7e7e7; --axis:#c2c2c2; --series:#257de0; --good:#0aac23; --warn:#fbb315; --bad:#dc3c3d; --part:#9a9a9a; color-scheme: light; }
+@media (prefers-color-scheme: dark) { :root { --page:#0b0b0b; --card:#191919; --ink:#efefef; --ink2:#9c9c9c; --line:#303030; --axis:#474747; --series:#338ced; --part:#6d6d6d; color-scheme: dark; } }
+* { box-sizing: border-box; }
+body { margin:0; background:var(--page); color:var(--ink); font:14px/1.45 system-ui, sans-serif; }
+header { display:flex; gap:16px; align-items:baseline; padding:14px 16px 4px; flex-wrap:wrap; }
+h1 { font-size:18px; margin:0; } h2 { font-size:14px; margin:0 0 8px; } p { margin:0; } .dim { color:var(--ink2); }
+header p { flex:1; min-width:260px; }
+.bar { display:flex; gap:6px; flex-wrap:wrap; padding:8px 16px; align-items:center; }
+button, .file { font:inherit; color:var(--ink); background:var(--card); border:1px solid var(--axis); border-radius:6px; padding:5px 11px; cursor:pointer; }
+button:hover, .file:hover { border-color:var(--series); } button[aria-pressed=true] { background:var(--series); border-color:var(--series); color:#fff; }
+button:focus-visible, input:focus-visible, summary:focus-visible { outline:2px solid var(--series); outline-offset:2px; }
+#look { padding:2px 16px 10px; min-height:2.2em; }
+main { display:grid; grid-template-columns:270px minmax(0,1fr) 350px; gap:12px; padding:0 16px 12px; align-items:start; }
+section { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:12px; }
+label.s { display:grid; grid-template-columns:1fr auto; margin-bottom:8px; } label.s input { grid-column:1/-1; width:100%; margin:2px 0; accent-color:var(--series); }
+output, .num { font-variant-numeric:tabular-nums; }
+canvas { display:block; width:100%; } #view { height:430px; touch-action:none; cursor:grab; }
+.ctl { display:flex; gap:6px; flex-wrap:wrap; align-items:center; margin-top:8px; } #thr { flex:1; min-width:140px; accent-color:var(--series); }
+.tiles { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; margin-bottom:8px; } .tiles b { display:block; font-size:20px; font-weight:600; } .tiles span { color:var(--ink2); font-size:12px; }
+#verdict { font-size:16px; font-weight:600; margin-bottom:8px; }
+.row { padding:7px 0; border-top:1px solid var(--line); } .row .h { display:flex; gap:8px; justify-content:space-between; } .row b { white-space:nowrap; } .row .why { color:var(--ink2); font-size:13px; }
+.meter { height:6px; border-radius:3px; background:var(--line); margin:5px 0 3px; overflow:hidden; } .meter i { display:block; height:100%; border-radius:3px; }
+.plots { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; padding:0 16px 12px; } .plots canvas { height:130px; }
+details { margin-top:8px; } summary { cursor:pointer; color:var(--ink2); } #all label { display:grid; grid-template-columns:1fr 84px; gap:6px; font-size:12px; margin:3px 0; } #all input { width:84px; font:inherit; } #all h3 { font-size:12px; margin:10px 0 2px; }
+footer { padding:0 16px 20px; color:var(--ink2); font-size:13px; max-width:90ch; }
+@media (max-width:1150px) { main { grid-template-columns:240px minmax(0,1fr); } #report { grid-column:1/-1; } }
+@media (max-width:720px) { main, .plots { grid-template-columns:minmax(0,1fr); } #stage { order:-1; } #view { height:320px; } .tiles { grid-template-columns:repeat(2,1fr); } }
+</style>
+</head>
+<body>
+<header><h1>dronesim bench</h1><p class="dim" data-t="intro"></p><button id="lang">Українською</button></header>
+<div class="bar" id="builds"></div>
+<p id="look"></p>
+<main>
+  <section id="parts"><h2 data-t="parts"></h2><div id="sliders"></div>
+    <div class="ctl"><label class="file"><span data-t="load"></span><input type="file" id="load" accept=".ini" hidden></label><button id="save" data-t="save"></button></div>
+    <details><summary data-t="every"></summary><div id="all"></div></details></section>
+  <section id="stage">
+    <div class="tiles"><div><b id="tw"></b><span data-t="tw"></span></div><div><b id="hov"></b><span data-t="hov"></span></div><div><b id="amps"></b><span data-t="amps"></span></div><div><b id="lift"></b><span data-t="lift"></span></div></div>
+    <canvas id="view" role="img"></canvas>
+    <div class="ctl" id="modes"></div>
+    <div class="ctl" id="benchctl"><span data-t="thr"></span><input type="range" id="thr" min="0" max="100" value="20"><output id="thrv" class="num"></output><button id="full" data-t="full"></button></div>
+    <div class="ctl" id="flyctl"><button id="punch" data-t="punch"></button><button id="flip" data-t="flip"></button><button id="drop" data-t="drop"></button></div>
+    <div class="ctl"><button id="again" data-t="again"></button><button id="pause"></button><span id="speeds" class="ctl" style="margin:0"></span><span id="clock" class="dim num"></span></div>
+  </section>
+  <section id="report"><p id="verdict" role="status"></p><div id="bad"></div><details><summary data-t="fine"></summary><div id="ok"></div></details></section>
+</main>
+<div class="plots"><section><h2 data-t="p0"></h2><canvas></canvas></section><section><h2 data-t="p1"></h2><canvas></canvas></section><section><h2 data-t="p2"></h2><canvas></canvas></section></div>
+<footer data-t="honest"></footer>
+<script type="text/plain" id="ini">
+@@INI@@
+</script>
+<script type="text/plain" id="wasm">@@WASM@@</script>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const T = {
+  intro: ['Pick a build, push the throttle, see which part gives up first. Same C physics as the command line program.', 'Вибери збірку, дай газу й дивись, яка деталь здасться першою. Та сама фізика на C, що й у консольній програмі.'],
+  parts: ['Parts', 'Деталі'], every: ['Every parameter', 'Усі параметри'], load: ['Load .ini', 'Відкрити .ini'], save: ['Save .ini', 'Зберегти .ini'],
+  tw: ['thrust to weight', 'тяга до ваги'], hov: ['hover throttle', 'газ висіння'], amps: ['battery current now', 'струм батареї зараз'], lift: ['thrust now', 'тяга зараз'],
+  thr: ['Throttle', 'Газ'], full: ['Full throttle, 1 s', 'Повний газ, 1 с'], punch: ['Punch-out', 'Панч-аут'], flip: ['Flip', 'Фліп'], drop: ['Cut throttle, 1 s', 'Скинути газ, 1 с'],
+  again: ['Power up again', 'Увімкнути знову'], pause: ['Pause', 'Пауза'], go: ['Continue', 'Далі'], fine: ['Within limits', 'У межах норми'],
+  bench: ['Strapped to the bench', 'Закріплений на стенді'], fly: ['Hovering free', 'Висить вільно'],
+  p0: ['Voltage at the ESC, V', 'Напруга на ESC, В'], p1: ['Battery current, A', 'Струм батареї, А'], p2: ['Motor speed, average, rpm', 'Оберти моторів, середні, об/хв'],
+  allok: ['Nothing is over its limit so far', 'Поки ніщо не перевищило межу'], close: ['Close to the limit: ', 'Близько до межі: '], over: ['Over the limit: ', 'Перевищено межу: '], limit: ['limit', 'межа'],
+  over1: ['OVER', 'ПОНАД МЕЖУ'], warn1: ['CLOSE', 'БЛИЗЬКО'], ok1: ['OK', 'OK'], crash: ['Crashed. Power up again.', 'Краш. Увімкни знову.'],
+  slow: ['this computer runs it slower', 'цей комп’ютер рахує повільніше'],
+  bat: ['Battery', 'Батарея'], cap: ['Capacitor', 'Конденсатор'], mot: ['Motors', 'Мотори'], peak: ['peak', 'пік'],
+  honest: ['Peaks are kept until you power up again. Parts are only marked, they don’t break yet. PWM is averaged, so the fast voltage spikes a bus capacitor absorbs are missing: a build without one looks safer here than it is. Many part values are estimates. Against klaudewerk’s own flight logs the model reads motor speed 15% low at 10-20% motor output and is within a few percent at 30-50%. Thrust can’t be trusted until the quad is weighed.',
+    'Піки зберігаються до наступного ввімкнення. Деталі лише позначаються, вони ще не ламаються. ШІМ усереднений, тож швидких викидів напруги, які гасить конденсатор, тут немає: збірка без нього виглядає безпечнішою, ніж є. Багато значень оцінені. Порівняно з логами klaudewerk модель занижує оберти на 15% при 10-20% на моторі й помиляється на кілька відсотків при 30-50%. Тязі не можна вірити, доки квад не зважений.'] };
+/* what each limit means, in the order the report lists them; the part it belongs to */
+const PART = ['bat','bat','bat','bat','bat','bat','cap','cap','esc','esc','esc','esc','mot','mot'];
+const WHY = [
+  ['More current than the label promises, even for a moment. The pack sags, heats and ages.', 'Більше струму, ніж обіцяє наклейка, навіть на мить. Батарея просідає, гріється й старіє.'],
+  ['Held current. Real packs manage about a third of the C on the label.', 'Тривалий струм. Реальні батареї тримають близько третини C з наклейки.'],
+  ['Below 3.0 V under load a LiPo cell gets damaged, and the electronics may brown out.', 'Нижче 3.0 В під навантаженням банка LiPo псується, а електроніка може перезавантажитись.'],
+  ['Braking motors push current back into the pack.', 'Мотори під час гальмування женуть струм назад у батарею.'],
+  ['Hot LiPo cells swell, then burn.', 'Гарячі банки LiPo здуваються, потім горять.'],
+  ['Land before 80% used.', 'Сідай до 80% витраченої ємності.'],
+  ['Above its rating the capacitor vents or shorts.', 'Вище номіналу конденсатор здувається або коротить.'],
+  ['Ripple current heats the capacitor from inside and dries it out.', 'Пульсації гріють конденсатор зсередини й висушують його.'],
+  ['Current through one ESC channel.', 'Струм через один канал ESC.'],
+  ['ESCs survive bursts only for seconds.', 'ESC витримує піки лише кілька секунд.'],
+  ['The voltage spike when a MOSFET switches off. Above its rating it breaks down, usually as a short: smoke.', 'Викид напруги при закритті MOSFET. Вище номіналу його пробиває, зазвичай у коротке: дим.'],
+  ['Too hot, and the MOSFET fails.', 'Перегрітий MOSFET виходить з ладу.'],
+  ['Motor current against its datasheet peak.', 'Струм мотора проти піку з даташиту.'],
+  ['Hot windings lose insulation, hot magnets lose strength.', 'Гарячі обмотки втрачають ізоляцію, гарячі магніти слабшають.']];
+/* builds: changes on top of klaudewerk.ini; numbers without a datasheet are estimates */
+const BUILDS = [
+  { n: ['Your quad', 'Твій квад'], d: {}, l: ['klaudewerk: 5", 6S, 1950 Kv. Press “Full throttle” and watch the voltage sag.', 'klaudewerk: 5", 6S, 1950 Kv. Натисни «Повний газ» і дивись, як просідає напруга.'] },
+  { n: ['8S battery', 'Батарея 8S'], d: { cells: 8 }, l: ['A bigger battery on the same ESC: 33.6 V before anything spins, against 40 V MOSFETs.', 'Більша батарея на тому самому ESC: 33.6 В ще до обертання, а MOSFET на 40 В.'] },
+  { n: ['4S battery', 'Батарея 4S'], d: { cells: 4 }, l: ['Safe but lazy: compare thrust to weight and hover throttle with your quad.', 'Безпечно, але мляво: порівняй тягу до ваги й газ висіння зі своїм квадом.'] },
+  { n: ['2750 Kv motors', 'Мотори 2750 Kv'], d: { kv: 2750, rm_mohm: 31, lm_uh: 7, i0: 2 }, l: ['Motors meant for 4S on a 6S battery. Watch motor and ESC current.', 'Мотори для 4S на батареї 6S. Дивись на струм моторів і ESC.'] },
+  { n: ['7" props', 'Пропи 7"'], d: { prop_d_in: 7, prop_j: 2.1e-5, arm: 0.15 }, l: ['Too much prop for these motors. Hold full throttle and watch the current.', 'Завеликі пропи для цих моторів. Тримай повний газ і дивись на струм.'] },
+  { n: ['Tiny 450 mAh pack', 'Мала батарея 450 мА·год'], d: { cap_mah: 450, r0_mohm: 10.7, r1_mohm: 6.7, batt_mass_g: 80, mass: 0.575 }, l: ['Light, but it can’t feed the motors. Watch the cell voltage.', 'Легка, але не нагодує мотори. Дивись на напругу банки.'] },
+  { n: ['Long thin wires', 'Довгі тонкі дроти'], d: { lead_len_m: 0.3, lead_mohm_per_m: 21 }, l: ['30 cm of AWG18. Full throttle now gives less voltage at the ESC, so less current and thrust.', '30 см AWG18. На повному газі до ESC доходить менше напруги, тож менше струму й тяги.'] }];
+const SLIDERS = [['cells', 1, 8, 1], ['cap_mah', 300, 3000, 50], ['r0_mohm', 1, 20, .1], ['kv', 1000, 3500, 50], ['prop_d_in', 3, 7, .1], ['mass', .2, 1.5, .005], ['esc_fet_v', 25, 80, 5], ['esc_cont_a', 20, 80, 5], ['lead_len_m', .05, .5, .01], ['t_amb', -20, 40, 1]];
+
+/* ── the core ── */
+let X, L = 0, F = {}, N = 0;
+const tr = k => T[k][L], mem = () => new Uint8Array(X.memory.buffer);
+function str(p) { const m = mem(); let e = p; while (m[e]) e++; return new TextDecoder().decode(m.subarray(p, e)); }
+function format(buf, n, fmt, ap) {
+  const v = new DataView(X.memory.buffer);
+  const out = str(fmt).replace(/%([-+]?)(\d*)(?:\.(\d+))?([sdf%])/g, (_, flag, w, prec, c) => {
+    if (c === '%') return '%';
+    let s;
+    if (c === 'f') { ap = (ap + 7) & ~7; s = v.getFloat64(ap, true).toFixed(prec ?? 6); ap += 8; }
+    else { const x = v.getInt32(ap, true); ap += 4; s = c === 's' ? str(x) : String(x); }
+    if (flag === '+' && c !== 's' && s[0] !== '-') s = '+' + s;
+    return flag === '-' ? s.padEnd(+w) : s.padStart(+w);
+  });
+  let b = new TextEncoder().encode(out).subarray(0, n - 1);
+  while (b.length && new TextDecoder().decode(b).endsWith('\ufffd')) b = b.subarray(0, b.length - 1);
+  mem().set(b, buf); mem()[buf + b.length] = 0;
+}
+const get = (k, j = 0) => X.get(F[k], j), set = (k, v, j = 0) => X.set(F[k], j, v);
+function readIni(text) {
+  for (let line of text.split('\n')) {
+    const m = line.split('#')[0].match(/^\s*(\w+)\s*=\s*(.+?)\s*$/);
+    if (!m || !(m[1] in F)) continue;
+    const v = m[2].split(/\s+/).map(Number);
+    for (let j = 0; j < X.field_n(F[m[1]]); j++) if (Number.isFinite(v[j])) set(m[1], v[j], j);
+  }
+}
+
+/* ── running it ── */
+let strapped = true, paused = false, speed = 1, manual = null, hist = [], real = 1, build = 0, S = null, bench = [0, 0];
+function powerUp() {
+  /* the page has its own scenario: open air, no end; the step shrinks when the bus rings fast */
+  set('duration', 3600); set('wall_x', 0); set('ceil_z', 0);
+  const ring = Math.sqrt(get('lead_len_m') * get('lead_nh_per_m') * 1e-9 * get('cap_uf') * 1e-6);
+  set('dt_us', Math.max(1, Math.min(5, Math.floor(.8 * ring * 1e6))));
+  bench = Array.from(new Float64Array(X.memory.buffer, X.bench(), 2));
+  X.power_up(strapped ? 1 : 0); manual = null; hist = []; steer(); snapshot();
+  $('tw').textContent = bench[1].toFixed(1) + ' : 1'; $('hov').textContent = bench[1] > 1 ? bench[0].toFixed(0) + '%' : '—';
+}
+function steer() {
+  if (manual) X.sticks(1, manual.r, 0, 0, manual.t); else if (strapped) X.sticks(1, 0, 0, 0, $('thr').value / 100); else X.sticks(0, 0, 0, 0, 0);
+}
+function snapshot() {
+  const a = new Float64Array(X.memory.buffer, X.state(), 47);
+  S = { t: a[0], pos: [a[1], a[2], a[3]], q: [a[4], a[5], a[6], a[7]], vbus: a[8], vbatt: a[9], ib: a[10], crash: a[14], m: [0, 1, 2, 3].map(i => { const b = 15 + i * 8; return { rpm: a[b], i: a[b + 1], T: a[b + 2], temp: a[b + 3], tesc: a[b + 4], duty: a[b + 6] }; }) };
+}
+function act(r, t, dur) { if (paused) toggle(); manual = { r, t, end: S.t + dur }; steer(); }
+function advance(wall) {
+  const dt = get('dt_us') * 1e-6, want = wall * speed, t0 = performance.now(); let done = 0;
+  while (done < want && performance.now() - t0 < 14) {
+    const n = Math.max(1, Math.round(Math.min(1e-3, want - done) / dt));
+    if (!X.run(n)) break;
+    done += n * dt;
+    if (manual && S.t + done >= manual.end) { manual = null; steer(); }
+  }
+  real += .1 * (done / want - real);
+}
+
+/* ── report ── */
+const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+let C = {}; const colors = () => { for (const k of ['ink', 'ink2', 'line', 'axis', 'series', 'good', 'warn', 'bad', 'part', 'card']) C[k] = css('--' + k); };
+let worst = {};
+function report() {
+  const n = X.report(), list = []; let k = 0; worst = { bat: 0, cap: 0, esc: 0, mot: 0 };
+  for (let i = 0; i < n; i++) {
+    const st = X.row_num(i, 3); if (!st) continue;
+    const id = k++, value = X.row_num(i, 0), warn = X.row_num(i, 1), limit = X.row_num(i, 2);
+    if (id === 2 && value > 100) continue;               /* no sample yet */
+    if (PART[id]) worst[PART[id]] = Math.max(worst[PART[id]], st - 1);
+    list.push({ id, st, value, limit, use: warn > limit ? limit / value : value / limit, name: str(X.row_text(i, 1)), unit: str(X.row_text(i, 3)) });
+  }
+  list.sort((a, b) => b.st - a.st || b.use - a.use);
+  const over = list.filter(r => r.st === 3), near = list.filter(r => r.st === 2);
+  const head = S.crash ? tr('crash') : over.length ? tr('over') + over.length : near.length ? tr('close') + near.length : tr('allok');
+  if ($('verdict').textContent !== head) $('verdict').textContent = head;
+  $('verdict').style.color = '';
+  fill($('bad'), list.filter(r => r.st > 1)); fill($('ok'), list.filter(r => r.st === 1));
+}
+function fill(box, list) {
+  while (box.children.length < list.length) {
+    const d = document.createElement('div'); d.className = 'row';
+    d.innerHTML = '<div class="h"><span></span><b class="num"></b></div><div class="meter"><i></i></div><div class="h dim num"><span></span><span></span></div><div class="why"></div>'; box.append(d);
+  }
+  while (box.children.length > list.length) box.lastChild.remove();
+  list.forEach((r, i) => {
+    const d = box.children[i], s = d.querySelectorAll('span'), dg = r.limit < 10 ? 2 : 1;
+    s[0].textContent = r.name; d.querySelector('b').textContent = r.value.toFixed(dg) + ' ' + r.unit;
+    const bar = d.querySelector('i'); bar.style.width = Math.min(100, Math.max(0, r.use * 100)) + '%'; bar.style.background = [C.good, C.good, C.warn, C.bad][r.st];
+    s[1].textContent = ['', '✓ ' + tr('ok1'), '▲ ' + tr('warn1'), '✕ ' + tr('over1')][r.st]; s[2].textContent = tr('limit') + ' ' + r.limit.toFixed(dg) + ' ' + r.unit;
+    d.querySelector('.why').textContent = r.st > 1 && WHY[r.id] ? WHY[r.id][L] : '';
+  });
+}
+
+/* ── drawing ── */
+function fit(c) { const d = devicePixelRatio || 1, w = c.clientWidth, h = c.clientHeight; if (c.width !== Math.round(w * d) || c.height !== Math.round(h * d)) { c.width = Math.round(w * d); c.height = Math.round(h * d); } const g = c.getContext('2d'); g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, w, h); return [g, w, h]; }
+const cam = { az: -2.5, el: .5 }; let flow = 0, spin = [0, 0, 0, 0];
+function rot(q, v) { const [w, x, y, z] = q, tx = 2 * (y * v[2] - z * v[1]), ty = 2 * (z * v[0] - x * v[2]), tz = 2 * (x * v[1] - y * v[0]); return [v[0] + w * tx + y * tz - z * ty, v[1] + w * ty + z * tx - x * tz, v[2] + w * tz + x * ty - y * tx]; }
+function scene(wall) {
+  const [g, w, h] = fit($('view')), a = get('arm'), D = get('prop_d_in') * .0254, scale = Math.min(w, h * 1.35) / (a * 2 + D) * .62, live = paused ? 0 : wall;
+  const ca = Math.cos(cam.az), sa = Math.sin(cam.az), ce = Math.cos(cam.el), se = Math.sin(cam.el);
+  const flat = p => { const x = p[0] * ca - p[1] * sa, y = p[0] * sa + p[1] * ca; return [w / 2 + x * scale, h * .52 - (y * se + p[2] * ce) * scale]; };
+  const P = v => flat(rot(S.q, v));
+  const line = (pts, col, lw) => { g.beginPath(); pts.forEach((p, i) => i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1])); g.strokeStyle = col; g.lineWidth = lw; g.lineCap = g.lineJoin = 'round'; g.stroke(); };
+  const tone = k => [C.good, C.warn, C.bad][worst[k] || 0];
+  const box = (c, s, col) => {
+    const v = []; for (const z of [-1, 1]) for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) v.push(P([c[0] + x * s[0], c[1] + y * s[1], c[2] + z * s[2]]));
+    const faces = [[0, 1, 2, 3], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]];
+    for (const f of faces) { g.beginPath(); f.forEach((k, i) => i ? g.lineTo(...v[k]) : g.moveTo(...v[k])); g.closePath(); g.fillStyle = C.card; g.fill(); g.globalAlpha = .5; g.fillStyle = col; g.fill(); g.globalAlpha = 1; g.strokeStyle = col; g.lineWidth = 1.2; g.stroke(); }
+  };
+  /* ground grid, moving under the quad; far below when it climbs */
+  const gz = -Math.min(S.pos[2], 4 * a), step = a, ox = S.pos[0] % step, oy = S.pos[1] % step;
+  for (let i = -6; i <= 6; i++) { line([flat([i * step - ox, -6 * step, gz]), flat([i * step - ox, 6 * step, gz])], C.line, 1); line([flat([-6 * step, i * step - oy, gz]), flat([6 * step, i * step - oy, gz])], C.line, 1); }
+  const k = a / Math.SQRT2, M = [[-k, -k, 0], [k, -k, 0], [-k, k, 0], [k, k, 0]], zp = a * .22;
+  if (strapped) line([P([0, 0, -.1 * a]), flat([0, 0, gz])], C.axis, 8);
+  M.forEach(m => line([P([0, 0, 0]), P(m)], C.part, 7));
+  /* wires: width by current, dots by its direction */
+  flow += live * speed * S.ib;
+  const wire = (pts, amps, shift) => {
+    const q = pts.map(P); line(q, C.series, 1.5 + Math.min(6, Math.abs(amps) / 12));
+    let len = 0; const seg = q.slice(1).map((p, i) => { const l = Math.hypot(p[0] - q[i][0], p[1] - q[i][1]); len += l; return l; });
+    for (let s = ((shift % 24) + 24) % 24; s < len; s += 24) { let r = s, i = 0; while (i < seg.length - 1 && r > seg[i]) r -= seg[i++]; const f = seg[i] ? r / seg[i] : 0; g.beginPath(); g.arc(q[i][0] + (q[i + 1][0] - q[i][0]) * f, q[i][1] + (q[i + 1][1] - q[i][1]) * f, 2.2, 0, 7); g.fillStyle = C.ink; g.fill(); }
+  };
+  box([0, 0, 0], [a * .24, a * .24, a * .05], tone('esc'));
+  M.forEach((m, i) => wire([[m[0] * .3, m[1] * .3, a * .06], [m[0] * .9, m[1] * .9, a * .06]], S.m[i].i, flow * 3));
+  wire([[-a * .45, 0, a * .3], [-a * .85, 0, a * .22], [-a * .72, 0, a * .02], [-a * .24, 0, a * .02]], S.ib, flow * 1.5);
+  box([-a * .74, 0, a * .02], [a * .1, a * .055, a * .055], tone('cap'));
+  box([0, 0, a * .3], [a * .45, a * .2, a * .13], tone('bat'));
+  M.forEach((m, i) => {
+    box([m[0], m[1], a * .1], [a * .1, a * .1, a * .09], tone('mot'));
+    const disc = [], r = D / 2; for (let j = 0; j <= 40; j++) disc.push(P([m[0] + r * Math.cos(j * Math.PI / 20), m[1] + r * Math.sin(j * Math.PI / 20), zp]));
+    g.beginPath(); disc.forEach((p, j) => j ? g.lineTo(...p) : g.moveTo(...p)); g.globalAlpha = Math.min(.22, S.m[i].rpm / 9e4); g.fillStyle = C.ink; g.fill(); g.globalAlpha = 1; line(disc, C.axis, 1);
+    spin[i] += (i === 0 || i === 3 ? -1 : 1) * live * speed * S.m[i].rpm / 60 * 2 * Math.PI * .04;   /* slowed down to be visible */
+    for (let b = 0; b < 3; b++) { const t = spin[i] + b * 2.0944; line([P([m[0], m[1], zp]), P([m[0] + r * Math.cos(t), m[1] + r * Math.sin(t), zp])], C.ink2, 3); }
+    const u = Math.min(a * 1.3, S.m[i].T * a / 12); if (u > a * .03) line([P([m[0], m[1], zp]), P([m[0], m[1], zp + u])], C.series, 3);
+  });
+  /* callouts at the edges */
+  const avg = f => S.m.reduce((s, m) => s + f(m), 0) / 4, V = L ? 'В' : 'V', A = L ? 'А' : 'A';
+  const tag = (x, y, right, key, name, text, at) => {
+    const p = P(at); g.textAlign = right ? 'right' : 'left'; line([[x + (right ? -4 : 4), y + 24], p], C.axis, 1);
+    g.fillStyle = tone(key); g.beginPath(); g.arc(x + (right ? -5 : 5), y - 4, 5, 0, 7); g.fill();
+    g.fillStyle = C.ink; g.font = '600 13px system-ui'; g.fillText(['', '▲ ', '✕ '][worst[key] || 0] + name, x + (right ? -16 : 16), y); g.fillStyle = C.ink2; g.font = '12px system-ui'; g.fillText(text, x + (right ? -16 : 16), y + 16);
+  };
+  tag(6, 20, false, 'bat', tr('bat'), S.vbatt.toFixed(1) + ' ' + V + ', ' + S.ib.toFixed(0) + ' ' + A, [0, a * .1, a * .43]);
+  tag(w - 6, 20, true, 'mot', tr('mot'), Math.round(avg(m => m.rpm)).toLocaleString('en') + ' rpm, ' + avg(m => m.i).toFixed(0) + ' ' + A + ', ' + Math.max(...S.m.map(m => m.temp)).toFixed(0) + ' °C', M[3]);
+  tag(6, h - 34, false, 'cap', tr('cap'), S.vbus.toFixed(1) + ' ' + V, [-a * .74, 0, 0]);
+  tag(w - 6, h - 34, true, 'esc', 'ESC', Math.max(...S.m.map(m => m.tesc)).toFixed(0) + ' °C', [0, 0, 0]);
+  if (!strapped) { g.textAlign = 'center'; g.fillStyle = C.ink2; g.font = '12px system-ui'; g.fillText((L ? 'висота ' : 'height ') + S.pos[2].toFixed(1) + (L ? ' м' : ' m'), w / 2, h - 10); }
+}
+const WIN = 10, plots = [...document.querySelectorAll('.plots canvas')], hover = [null, null, null];
+function nice(x) { const e = 10 ** Math.floor(Math.log10(x)), f = x / e; return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * e; }
+function plot(c, k) {
+  const [g, w, h] = fit(c), l = 46, b = 18, top = 8, t1 = Math.max(WIN, S.t), t0 = t1 - WIN;
+  let lo = Infinity, hi = -Infinity; for (const p of hist) { lo = Math.min(lo, p[k]); hi = Math.max(hi, p[k]); }
+  if (!hist.length) lo = hi = 0; if (k > 1) lo = Math.min(0, lo);
+  const st = nice(Math.max(hi - lo, k === 1 ? 2 : k === 2 ? 10 : 1000) / 3); lo = Math.floor(lo / st) * st; hi = Math.max(lo + st, Math.ceil(hi / st) * st);
+  const X_ = t => l + (t - t0) / WIN * (w - l - 6), Y = v => top + (hi - v) / (hi - lo) * (h - top - b);
+  g.font = '11px system-ui'; g.fillStyle = C.ink2; g.lineWidth = 1; g.textAlign = 'right';
+  for (let v = lo; v <= hi + st / 2; v += st) { g.strokeStyle = C.line; g.beginPath(); g.moveTo(l, Y(v)); g.lineTo(w - 6, Y(v)); g.stroke(); g.fillText(k === 3 ? Math.round(v / 1000) + 'k' : +v.toFixed(1), l - 6, Y(v) + 4); }
+  g.textAlign = 'center'; for (let t = Math.ceil(t0 / 2) * 2; t <= t1; t += 2) g.fillText(t + (L ? ' с' : ' s'), Math.min(w - 14, X_(t)), h - 3);
+  g.beginPath(); hist.forEach((p, i) => i ? g.lineTo(X_(p[0]), Y(p[k])) : g.moveTo(X_(p[0]), Y(p[k]))); g.strokeStyle = C.series; g.lineWidth = 2; g.lineJoin = 'round'; g.stroke();
+  const hx = hover[k - 1]; if (hx == null || !hist.length) return;
+  const t = t0 + (hx - l) / (w - l - 6) * WIN, p = hist.reduce((a, q) => Math.abs(q[0] - t) < Math.abs(a[0] - t) ? q : a), x = X_(p[0]);
+  g.strokeStyle = C.axis; g.lineWidth = 1; g.beginPath(); g.moveTo(x, top); g.lineTo(x, h - b); g.stroke(); g.beginPath(); g.arc(x, Y(p[k]), 4, 0, 7); g.fillStyle = C.series; g.fill();
+  const s = p[k].toFixed(k === 1 ? 2 : k === 2 ? 1 : 0) + '  @ ' + p[0].toFixed(2) + (L ? ' с' : ' s'), tw = g.measureText(s).width + 12, bx = Math.min(w - tw - 2, Math.max(l, x + 8));
+  g.fillStyle = C.card; g.strokeStyle = C.axis; g.beginPath(); g.rect(bx, top, tw, 20); g.fill(); g.stroke(); g.fillStyle = C.ink; g.textAlign = 'left'; g.fillText(s, bx + 6, top + 14);
+}
+
+/* ── controls ── */
+const press = (box, i) => [...box.children].forEach((b, j) => b.setAttribute('aria-pressed', i === j));
+const button = (box, text, fn) => { const b = document.createElement('button'); b.textContent = text; b.onclick = fn; box.append(b); return b; };
+function toggle() { paused = !paused; $('pause').textContent = tr(paused ? 'go' : 'pause'); }
+function choose(i) { build = i; X.defaults(); readIni($('ini').textContent); set('wind', 0, 0); for (const [k, v] of Object.entries(BUILDS[i].d)) set(k, v); powerUp(); controls(); }
+/* parts that move together: a rewound or rescaled part changes more than one number (estimates) */
+function linked(key, v) {
+  const old = get(key), r = v / old; set(key, v);
+  if (key === 'kv') { set('rm_mohm', get('rm_mohm') / r / r); set('lm_uh', get('lm_uh') / r / r); }
+  if (key === 'cap_mah') { set('r0_mohm', get('r0_mohm') / r); set('r1_mohm', get('r1_mohm') / r); }
+  if (key === 'prop_d_in') set('prop_j', get('prop_j') * r ** 4);
+  if (key === 'esc_cont_a') set('esc_burst_a', get('esc_burst_a') * r);
+}
+function values() { for (const e of $('sliders').querySelectorAll('input')) { const v = get(e.dataset.k); e.value = v; e.parentNode.querySelector('output').textContent = +v.toPrecision(4) + ' ' + str(X.field_text(F[e.dataset.k], 2)); } for (const e of $('all').querySelectorAll('input')) if (e !== document.activeElement) e.value = +get(e.dataset.k, +e.dataset.j).toPrecision(6); }
+function changed() { build = -1; press($('builds'), -1); $('look').textContent = ''; powerUp(); values(); }
+function controls() {
+  document.documentElement.lang = L ? 'uk' : 'en'; $('lang').textContent = L ? 'English' : 'Українською';
+  for (const e of document.querySelectorAll('[data-t]')) e.textContent = tr(e.dataset.t);
+  $('view').setAttribute('aria-label', L ? 'Квад: деталі розфарбовані за навантаженням' : 'The quad, parts coloured by load');
+  $('pause').textContent = tr(paused ? 'go' : 'pause');
+  $('builds').replaceChildren(); BUILDS.forEach((b, i) => button($('builds'), b.n[L], () => choose(i))); press($('builds'), build); $('look').textContent = build < 0 ? '' : BUILDS[build].l[L];
+  $('modes').replaceChildren(); ['bench', 'fly'].forEach((m, i) => button($('modes'), tr(m), () => { strapped = !i; powerUp(); controls(); })); press($('modes'), strapped ? 0 : 1);
+  $('benchctl').hidden = !strapped; $('flyctl').hidden = strapped; $('benchctl').style.display = strapped ? '' : 'none'; $('flyctl').style.display = strapped ? 'none' : '';
+  $('speeds').replaceChildren(); const sp = [1, .25, .05]; sp.forEach(v => button($('speeds'), v + '×', () => { speed = v; real = 1; press($('speeds'), sp.indexOf(v)); })); press($('speeds'), sp.indexOf(speed));
+  $('sliders').replaceChildren(); for (const [k, lo, hi, st] of SLIDERS) {
+    const l = document.createElement('label'); l.className = 's'; l.title = str(X.field_text(F[k], 3)); l.innerHTML = '<span></span><output class="num"></output><input type="range">'; l.firstChild.textContent = str(X.field_text(F[k], 4)) + ': ' + str(X.field_text(F[k], 1)).replace(/^./, c => c.toLowerCase()).replace(/^kv$|^mOSFET|^cells$/, m => ({ kv: 'Kv', mOSFET: 'MOSFET' })[m] || m);
+    const e = l.lastChild; e.min = lo; e.max = hi; e.step = st; e.dataset.k = k; e.oninput = () => { linked(k, +e.value); changed(); }; $('sliders').append(l); }
+  $('all').replaceChildren(); let grp = '';
+  const own = ['duration', 'dt_us', 'log_hz', 'wall_x', 'ceil_z'];
+  for (const k of Object.keys(F)) { if (own.includes(k)) continue; const i = F[k], name = str(X.field_text(i, 4)); if (name !== grp) { const t = document.createElement('h3'); t.textContent = grp = name; $('all').append(t); }
+    for (let j = 0; j < X.field_n(i); j++) { const l = document.createElement('label'); l.title = str(X.field_text(i, 3)); l.innerHTML = '<span></span><input type="number" step="any">'; const u = str(X.field_text(i, 2)); l.firstChild.textContent = str(X.field_text(i, 1)) + (X.field_n(i) > 1 ? ' ' + (j + 1) : '') + (u ? ', ' + u : ''); const e = l.lastChild; e.dataset.k = k; e.dataset.j = j;
+      e.onchange = () => { const v = Math.min(X.field_hi(i), Math.max(X.field_lo(i), +e.value)); if (e.value !== '' && Number.isFinite(v)) set(k, v, j); e.blur(); changed(); }; $('all').append(l); } }
+  values(); $('thrv').textContent = $('thr').value + '%';
+}
+$('lang').onclick = () => { L = 1 - L; X.lang(L); controls(); };
+$('thr').oninput = () => { $('thrv').textContent = $('thr').value + '%'; if (!manual) steer(); };
+$('full').onclick = () => act(0, 1, 1); $('punch').onclick = () => act(0, 1, .4); $('flip').onclick = () => act(1, .3, .5); $('drop').onclick = () => act(0, 0, 1);
+$('again').onclick = powerUp; $('pause').onclick = toggle;
+$('load').onchange = async e => { const f = e.target.files[0]; if (f) { X.defaults(); readIni(await f.text()); changed(); } e.target.value = ''; };
+$('save').onclick = () => { let s = '# saved by the dronesim bench page\n'; for (const k of Object.keys(F)) { if (['duration', 'dt_us'].includes(k)) continue; s += k + ' ='; for (let j = 0; j < X.field_n(F[k]); j++) s += ' ' + get(k, j); s += '\n'; } s += 'duration = 10\nevent = 0 goto 0 0 1.5\nevent = 5 stick 0.4 0 0 0 1\nevent = 5.4 goto 0 0 3\n'; const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([s])); a.download = 'build.ini'; a.click(); URL.revokeObjectURL(a.href); };
+$('view').onpointerdown = e => $('view').setPointerCapture(e.pointerId);
+$('view').onpointermove = e => { if (e.buttons) { cam.az += e.movementX * .01; cam.el = Math.max(.08, Math.min(1.5, cam.el + e.movementY * .008)); } };
+plots.forEach((c, i) => { c.onpointermove = e => hover[i] = e.offsetX; c.onpointerleave = () => hover[i] = null; });
+matchMedia('(prefers-color-scheme: dark)').onchange = colors;
+
+let last = 0, tick = 0;
+function frame(now) {
+  const wall = Math.min(.05, (now - last) / 1000 || .016); last = now;
+  if (!paused) { advance(wall); snapshot(); hist.push([S.t, S.vbus, S.ib, S.m.reduce((s, m) => s + m.rpm, 0) / 4]); while (hist.length && hist[0][0] < S.t - WIN) hist.shift(); }
+  if (tick++ % 6 === 0) { report(); $('amps').textContent = S.ib.toFixed(0) + (L ? ' А' : ' A'); $('lift').textContent = Math.round(S.m.reduce((s, m) => s + m.T, 0) / 9.80665 * 1000).toLocaleString('en') + (L ? ' г' : ' g'); $('clock').textContent = S.t.toFixed(speed < 1 ? 3 : 1) + (L ? ' с' : ' s') + (real < .85 && !paused ? ', ' + tr('slow') : ''); }
+  scene(wall); plots.forEach((c, i) => plot(c, i + 1)); requestAnimationFrame(frame);
+}
+(async () => {
+  const bin = Uint8Array.from(atob($('wasm').textContent.trim()), c => c.charCodeAt(0));
+  const env = new Proxy({ format }, { get: (o, k) => o[k] || (k === 'round' ? x => Math.sign(x) * Math.round(Math.abs(x)) : Math[k]) });
+  X = (await WebAssembly.instantiate(bin, { env })).instance.exports;
+  N = X.field_count(); for (let i = 0; i < N; i++) F[str(X.field_text(i, 0))] = i;
+  colors(); choose(0); requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
