@@ -78,11 +78,13 @@ batt_mass_g = 8"
 never 1s_quad_1s 'degraded|FAILED|CRASH' 'the whoop flies on 1S'
 
 fly 1s_quad_6s "$whoop"
-want 1s_quad_6s '^ +0\.00.* ESC [1-4]: FAILED, 20 V MOSFET shorted: avalanche, 25.2 V bus' '6S shorts 20 V MOSFETs within 10 ms'
+want 1s_quad_6s '^ +0\.00.* ESC [-1-4, ]+: FAILED, 20 V MOSFET shorted: avalanche, 25\.. V bus' '6S shorts 20 V MOSFETs within 10 ms'
+want 1s_quad_6s 'capacitor: FAILED, vented' 'the 10 V capacitor holds the bus down for a moment, then vents'
 
 fly 40v_fets_8s "cells = 8
 $punch"
-want 40v_fets_8s 'ESC [1-4]: degraded, Vds spikes' 'spikes reach avalanche on the throttle cut'
+want 40v_fets_8s 'ESC 1-4: degraded, Vds spikes' 'spikes reach avalanche on the throttle cut, one line for all four'
+never 40v_fets_8s 'capacitor:' 'the 35 V capacitor takes 38 V: under its 40 V surge rating'
 # Not a FAILED: 5 nH of loop inductance holds too little energy to burn the FET. See P0-2 in TODO.md.
 
 fly hot_fets 'esc_rds_mohm = 12
@@ -93,6 +95,25 @@ duration = 9
 event = 0 goto 0 0 3
 event = 2 stick 3 0 0 0 1
 event = 5 goto 0 0 3'
-want hot_fets 'ESC [1-4]: FAILED, MOSFET shorted: overheated' '12 mOhm FETs without copper to cool them: thermal breakdown'
+want hot_fets 'ESC [-1-4, ]+: FAILED, MOSFET shorted: overheated' '12 mOhm FETs without copper to cool them: thermal breakdown'
 want hot_fets 'CRASH' 'the quad falls after that'
+fly 16v_cap_6s "cap_v_rating = 16
+$punch"
+want 16v_cap_6s '^ +0\.[0-9]+ s +capacitor: FAILED, vented, open circuit' '25 V on a 16 V capacitor: it vents within a second'
+want 16v_cap_6s 'highest bus voltage.* 2[5-9]\.' 'the bus stays believable without it'
+never 16v_cap_6s 'ESC.*(degraded|FAILED)' '40 V MOSFETs on 6S survive that'
+
+fly tiny_cap "cap_uf = 10
+cap_ripple_a = 100
+$punch"
+never tiny_cap 'degraded|FAILED' '10 uF at a 5 us step: no numerical blow-up'
+
+fly ripple_cap 'cap_uf = 220
+cap_esr_mohm = 90
+cap_ripple_a = 0.6
+wall_x = 0
+duration = 45
+event = 0 goto 0 0 3
+event = 2 stick 43 0 0 0 0.6'
+want ripple_cap 'capacitor: FAILED, vented, open circuit: overheated' '7 A of ripple in a 0.6 A capacitor cooks it'
 exit $bad
