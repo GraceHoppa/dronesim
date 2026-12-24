@@ -204,6 +204,33 @@ static void check_fets(Sim *s) {
     }
 }
 
+/* Motor numbers */
+#define WIRE_COIL   0.125   /* first short: one coil of the 8 in series between two phases (12 teeth, star), estimate */
+#define WIRE_SPREAD 50.0    /* K from the guaranteed cut-through temperature to the typical one (Synflex class 220: 350 and 400 °C) */
+#define WIRE_MAX    0.75    /* share of shorted turns, stops here: the step can't follow what is left of L */
+#define MAG_LOSS    0.015   /* flux lost for good per K over Tmax: N50H loses 0.605 %/K of its 20 °C coercivity (Arnold), which leaves
+                               40% of it at Tmax = 120 °C; magnets sized to just hold at Tmax, estimate */
+#define MAG_SHARE   0.5     /* how much of the winding's heating over the air the magnets see through the air gap, estimate */
+#define MAG_TAU     30.0    /* s, bell and magnets warming up, estimate */
+
+/* Motors: too hot, the magnets lose flux for good; hotter still, the enamel softens and turns short. One temperature stands
+   for the whole winding, so a real hot spot fails earlier than this. */
+static void check_motors(Sim *s) {
+    const Cfg *c = &s->c;
+    for (int i = 0; i < NM; i++) {
+        Motor *M = &s->m[i];
+        M->tmag += (c->t_amb + MAG_SHARE * (M->temp - c->t_amb) - M->tmag) / MAG_TAU * s->dt;
+        if (M->tmag > c->motor_tmax) M->mag_lost = fmax(M->mag_lost, fmin(MAG_LOSS * (M->tmag - c->motor_tmax), 0.9));
+        if (M->mag_lost > 0.05)
+            fault(s, PART_MOTOR + i, HEALTH_DEGRADED, TR("magnets at %.0f °C, limit %.0f: 5%% of the flux gone for good, Kv %.0f -> %.0f",
+                                                         "магніти %.0f °C, межа %.0f: 5%% потоку втрачено назавжди, Kv %.0f -> %.0f"), M->tmag, c->motor_tmax, c->kv, c->kv / (1 - M->mag_lost));
+        if (M->temp < c->motor_wire_t) continue;
+        fault(s, PART_MOTOR + i, HEALTH_FAILED, TR("shorted turns: winding at %.0f °C melts its enamel, %.0f A", "замкнуло витки: обмотка %.0f °C плавить емаль, %.0f А"), M->temp, fabs(M->i));
+        M->shorted = fmax(M->shorted, fmin(WIRE_COIL + (M->temp - c->motor_wire_t) / WIRE_SPREAD, WIRE_MAX));
+        M->temp = fmin(M->temp, T_COPPER);
+    }
+}
+
 /* ───────────────────────── one motor channel ───────────────────────── */
 /* The ESC doesn't jump in duty: slew limit (like ramp-up in ESC firmware) and, if set, a current limit */
 void motor_esc(const Sim *s, Motor *M, double dt) {
@@ -231,6 +258,15 @@ void motor_drive(const Sim *s, Motor *M, double vbus, double Qa, double dt) {
     double fpwm = c->esc_pwm_khz * 1e3;
     double rds = c->esc_rds_mohm * 1e-3 * (1 + c->esc_rds_tc * (M->tesc - 25));
     double rm = c->rm_mohm * 1e-3 * (1 + 0.00393 * (M->temp - 25));
+    double ke = s->ke, lm = c->lm_uh * 1e-6, brake = 0;
+    if (M->mag_lost > 0) ke *= 1 - M->mag_lost;
+    if (M->shorted > 0) {
+        /* shorted turns are a brake: the magnets drive a current around them, held back only by their own R and L.
+           The ESC sees what is left of the winding: less R, L (turns squared) and EMF */
+        double x = M->shorted, z = hypot(rm, x * M->w * c->poles / 2 * lm);
+        brake = x * rm * ke * ke * M->w / (z * z);
+        rm *= 1 - x; lm *= (1 - x) * (1 - x); ke *= 1 - x;
+    }
     double deff = clampd(M->duty - sgn(M->i) * c->esc_dead_ns * 1e-9 * fpwm, 0, 1);
     /* in dead time the current runs through a body diode, so the bus gives nothing and the motor sees -Vf */
     double vdio = 2 * c->esc_dead_ns * 1e-9 * fpwm * c->esc_vf;
@@ -238,10 +274,10 @@ void motor_drive(const Sim *s, Motor *M, double vbus, double Qa, double dt) {
     int dead = M->g_short > 0;
     /* a dead bridge only rectifies: the body diodes let the motor current flow into the bus, never out of it */
     if (dead) { deff = 0; vt = (vbus + 2 * c->esc_vf) * (M->i > 0 ? -1 : 1); }
-    double di = (vt - (rm + 2 * rds) * M->i - s->ke * M->w) / (c->lm_uh * 1e-6);
+    double di = (vt - (rm + 2 * rds) * M->i - ke * M->w) / lm;
     M->Qa = Qa;
-    double tau_m = s->ke * M->i;
-    double fric = M->w > 0 ? s->th_hyst + s->k_eddy * M->w : 0;
+    double tau_m = ke * M->i;
+    double fric = M->w > 0 ? s->th_hyst + s->k_eddy * M->w + brake : 0;   /* brake heat is counted with the iron */
     if (M->w <= 0 && fabs(tau_m) < s->th_hyst) fric = tau_m;
     M->tau = tau_m - fric;
     double dw = (tau_m - fric - M->Qa) / c->prop_j;
@@ -252,7 +288,7 @@ void motor_drive(const Sim *s, Motor *M, double vbus, double Qa, double dt) {
     if (M->w < 0) { M->w = 0; if (M->i < 0) M->i = 0; }
 
     /* losses and heating */
-    double irip = vbus * deff * (1 - deff) / (c->lm_uh * 1e-6 * fpwm);   /* peak to peak PWM ripple current */
+    double irip = vbus * deff * (1 - deff) / (lm * fpwm);   /* peak to peak PWM ripple current */
     double irms2 = M->i * M->i + irip * irip / 12;
     M->i_rip = irip;
     M->p_cu = irms2 * rm;
@@ -374,7 +410,7 @@ void sim_reset(Sim *s, const Cfg *cfg) {
     s->pos[2] = c->leg_h; s->q[0] = 1;
     for (int i = 0; i < NM; i++) {
         Motor *M = &s->m[i];
-        M->temp = M->tesc = c->t_amb; M->ph = urand(&s->rng) * 2 * PI; M->imb = 0.5 + urand(&s->rng);
+        M->temp = M->tesc = M->tmag = c->t_amb; M->ph = urand(&s->rng) * 2 * PI; M->imb = 0.5 + urand(&s->rng);
         M->ge = M->ce = M->wl = M->vrs = 1;
     }
     s->soc = c->soc0; s->tbatt = s->tcap = c->t_amb;
@@ -646,6 +682,7 @@ static void step(Sim *s) {
         }
         check_fets(s);
         check_cap(s);
+        check_motors(s);
         for (int a = 0; a < 2; a++) Fb[a] += -c->rotor_drag_k * wsum * vair_b[a];
         Fb[0] += -0.5 * c->rho * c->cda_xy * vair_b[0] * fabs(vair_b[0]);
         Fb[1] += -0.5 * c->rho * c->cda_xy * vair_b[1] * fabs(vair_b[1]);
@@ -809,13 +846,13 @@ int sim_report(const Sim *s, ReportRow *rows, int max) {
     for (int i = 0; i < s->nfault; i++) {
         const Fault *f = &s->fault[i];
         if (shown[i]) continue;
-        /* the same thing in ESCs or motors within 10 ms shares a line: "ESC 1, 3"; the numbers are from the first one */
+        /* the same thing in ESCs or motors within 0.1 s shares a line: "ESC 1, 3"; the numbers are from the first one */
         char who[48]; snprintf(who, sizeof who, "%s", sim_part_name(f->part));
         int base = f->part >= PART_MOTOR ? PART_MOTOR : PART_ESC, on[NM] = {0}, n = 0;
         if (f->part >= PART_ESC) {
             for (int j = i; j < s->nfault; j++) {
                 const Fault *g = &s->fault[j];
-                if (g->fmt != f->fmt || g->part < base || g->part >= base + NM || g->t > f->t + 0.01) continue;
+                if (g->fmt != f->fmt || g->part < base || g->part >= base + NM || g->t > f->t + 0.1) continue;
                 shown[j] = on[g->part - base] = 1; n++;
             }
             if (n == NM) snprintf(who, sizeof who, "%s 1-%d", base == PART_ESC ? "ESC" : TR("motors", "мотори"), NM);

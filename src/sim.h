@@ -36,7 +36,7 @@ typedef struct {
            esc_vgs, esc_pwm_khz, esc_cont_a, esc_burst_a, esc_loop_nh, esc_heat_cap, esc_rth_still,
            esc_rth_flow, esc_tmax, esc_fet_tj, esc_fet_rth, esc_fet_ias, esc_lat_us, dshot, bidir, esc_slew, esc_slew_down, esc_ilim;
     /* motor */
-    double kv, rm_mohm, lm_uh, i0, i0_v, motor_heat_cap, motor_rth_still, motor_rth_spin, motor_tmax,
+    double kv, rm_mohm, lm_uh, i0, i0_v, motor_heat_cap, motor_rth_still, motor_rth_spin, motor_tmax, motor_wire_t,
            motor_imax, poles;
     /* prop */
     double prop_d_in, ct0, cp0, j0, prop_j, imb_gmm;
@@ -109,6 +109,8 @@ typedef struct {
     double i_bus;               /* average current this channel draws from the bus, A */
     double tj_rise;             /* hottest MOSFET junction above tesc, K */
     double g_short;             /* a shorted half-bridge across the bus, S; 0 = the bridge works */
+    double shorted;             /* share of the winding with shorted turns, 0 = healthy */
+    double tmag, mag_lost;      /* magnets: °C, and the share of their flux lost for good */
 } Motor;
 
 typedef struct {

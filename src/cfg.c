@@ -23,7 +23,7 @@ void cfg_defaults(Cfg *c) {
     c->esc_lat_us = 15; c->dshot = 600; c->bidir = 1;
     c->esc_slew = 0.04; c->esc_slew_down = 0.08; c->esc_ilim = 0;
     c->kv = 1950; c->rm_mohm = 62; c->lm_uh = 14; c->i0 = 1.4; c->i0_v = 10; c->motor_heat_cap = 16;
-    c->motor_rth_still = 12; c->motor_rth_spin = 2.5; c->motor_tmax = 120; c->motor_imax = 48; c->poles = 14;
+    c->motor_rth_still = 12; c->motor_rth_spin = 2.5; c->motor_tmax = 120; c->motor_wire_t = 350; c->motor_imax = 48; c->poles = 14;
     c->prop_d_in = 5.1; c->ct0 = 0.13; c->cp0 = 0.075; c->j0 = 0.85; c->prop_j = 6e-6; c->imb_gmm = 0.3;
     c->gyro_hz = 8000; c->pid_denom = 2; c->gyro_noise = 0.2; c->gyro_bias = 0.5; c->gyro_lpf = 500;
     c->dterm_lpf = 100; c->rpm_harm = 3; c->rpm_q = 5; c->spi_mhz = 10; c->gyro_bytes = 15;
@@ -124,6 +124,7 @@ static const CfgField fields[] = {
     F("motor_rth_still", motor_rth_still, G_MOTOR, "Cooling, stopped", "Охолодження стоячи", "K/W", "", "", 0.2, 300),
     F("motor_rth_spin", motor_rth_spin, G_MOTOR, "Cooling, spinning", "Охолодження в русі", "K/W", "", "", 0.1, 300),
     F("motor_tmax", motor_tmax, G_MOTOR, "Temperature limit", "Гранична температура", "°C", "Magnets weaken above it.", "Вище слабшають магніти.", 50, 220),
+    F("motor_wire_t", motor_wire_t, G_MOTOR, "Enamel melts at", "Емаль плавиться при", "°C", "Turns short above it: about 230 for class 180 wire, 320 for class 200, 350 for class 220.", "Вище витки замикаються: близько 230 для дроту класу 180, 320 для класу 200, 350 для класу 220.", 150, 450),
     F("motor_imax", motor_imax, G_MOTOR, "Peak current", "Піковий струм", "A", "From the datasheet.", "З даташиту.", 0.5, 400),
     F("poles", poles, G_MOTOR, "Magnet poles", "Полюси", "", "eRPM = RPM × poles / 2.", "eRPM = оберти × полюси / 2.", 2, 60),
 

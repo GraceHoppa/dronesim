@@ -116,4 +116,31 @@ duration = 45
 event = 0 goto 0 0 3
 event = 2 stick 43 0 0 0 0.6'
 want ripple_cap 'capacitor: FAILED, vented, open circuit: overheated' '7 A of ripple in a 0.6 A capacitor cooks it'
+# 7" props on 5" motors, on a pack big enough to keep pushing
+big='prop_d_in = 7
+prop_j = 2.1e-5
+arm = 0.15
+wall_x = 0
+event = 0 goto 0 0 3'
+fly shorted_motors "$big
+cap_mah = 3000
+r0_mohm = 1.6
+r1_mohm = 1
+motor_wire_t = 230
+duration = 25
+event = 2 stick 23 0 0 0 1"
+want shorted_motors 'motors 1-4: FAILED, shorted turns: winding at 230' 'class 180 enamel gives way at full throttle'
+want shorted_motors 'instant phase current peak: [12][0-9][0-9] A' 'the shorted motors pull more current'
+
+fly weak_magnets "$big
+cap_mah = 6000
+r0_mohm = 1
+r1_mohm = 0.6
+batt_mass_g = 800
+mass = 1.3
+t_amb = 40
+duration = 66
+event = 2 stick 64 0 0 0 0.45"
+want weak_magnets 'motors 1-4: degraded, magnets at .* Kv 1950 -> 20' 'a minute of overload in summer: Kv shifts for good'
+never weak_magnets 'motor.*FAILED' 'the winding still holds'
 exit $bad
