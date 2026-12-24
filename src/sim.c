@@ -805,9 +805,27 @@ int sim_report(const Sim *s, ReportRow *rows, int max) {
     const char *V = TR("V", "В"), *A = TR("A", "А");
 
     SECTION("%s", TR("Failures, in order", "Відмови, за часом"));
+    int shown[2 * PART_N] = {0};
     for (int i = 0; i < s->nfault; i++) {
         const Fault *f = &s->fault[i];
-        INFO("%.4f %s  %s: %s, %s", f->t, TR("s", "с"), sim_part_name(f->part),
+        if (shown[i]) continue;
+        /* the same thing in ESCs or motors within 10 ms shares a line: "ESC 1, 3"; the numbers are from the first one */
+        char who[48]; snprintf(who, sizeof who, "%s", sim_part_name(f->part));
+        int base = f->part >= PART_MOTOR ? PART_MOTOR : PART_ESC, on[NM] = {0}, n = 0;
+        if (f->part >= PART_ESC) {
+            for (int j = i; j < s->nfault; j++) {
+                const Fault *g = &s->fault[j];
+                if (g->fmt != f->fmt || g->part < base || g->part >= base + NM || g->t > f->t + 0.01) continue;
+                shown[j] = on[g->part - base] = 1; n++;
+            }
+            if (n == NM) snprintf(who, sizeof who, "%s 1-%d", base == PART_ESC ? "ESC" : TR("motors", "мотори"), NM);
+            else if (n > 1) {
+                const char *sep = " ";
+                snprintf(who, sizeof who, "%s", base == PART_ESC ? "ESC" : TR("motors", "мотори"));
+                for (int m = 0; m < NM; m++) if (on[m]) { size_t l = strlen(who); snprintf(who + l, sizeof who - l, "%s%d", sep, m + 1); sep = ", "; }
+            }
+        }
+        INFO("%.4f %s  %s: %s, %s", f->t, TR("s", "с"), who,
              f->level == HEALTH_FAILED ? TR("FAILED", "ВІДМОВА") : TR("degraded", "пошкоджено"), f->why);
         if (p.n && p.n <= p.max) { rows[p.n - 1].status = ST_FAULT; rows[p.n - 1].value = f->part; }
     }
