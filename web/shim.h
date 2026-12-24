@@ -25,5 +25,5 @@ char *strcpy(char *, const char *);
 char *strchr(const char *, int);
 int isspace(int);
 double sin(double), cos(double), tan(double), asin(double), atan2(double, double), log(double), pow(double, double),
-       sqrt(double), fabs(double), hypot(double, double), round(double), fmin(double, double), fmax(double, double);
+       sqrt(double), fabs(double), hypot(double, double), exp(double), round(double), fmin(double, double), fmax(double, double);
 #endif

@@ -73,8 +73,8 @@ const T = {
   broke: ['Damage, in order:', 'Пошкодження, за часом:'], over1: ['OVER', 'ПОНАД МЕЖУ'], warn1: ['CLOSE', 'БЛИЗЬКО'], ok1: ['OK', 'OK'], crash: ['Crashed. Power up again.', 'Краш. Увімкни знову.'],
   slow: ['this computer runs it slower', 'цей комп’ютер рахує повільніше'],
   bat: ['Battery', 'Батарея'], cap: ['Capacitor', 'Конденсатор'], mot: ['Motors', 'Мотори'], peak: ['peak', 'пік'],
-  honest: ['Peaks are kept until you power up again. Only MOSFETs break so far, other parts are just marked. PWM is averaged, so the fast voltage spikes a bus capacitor absorbs are missing: a build without one looks safer here than it is. Many part values are estimates. Against klaudewerk’s own flight logs the model reads motor speed 15% low at 10-20% motor output and is within a few percent at 30-50%. Thrust can’t be trusted until the quad is weighed.',
-    'Піки зберігаються до наступного ввімкнення. Поки ламаються лише MOSFET, інші деталі тільки позначаються. ШІМ усереднений, тож швидких викидів напруги, які гасить конденсатор, тут немає: збірка без нього виглядає безпечнішою, ніж є. Багато значень оцінені. Порівняно з логами klaudewerk модель занижує оберти на 15% при 10-20% на моторі й помиляється на кілька відсотків при 30-50%. Тязі не можна вірити, доки квад не зважений.'] };
+  honest: ['Peaks are kept until you power up again. MOSFETs, the capacitor and motors can break, other parts are just marked. PWM is averaged: the fast voltage spikes a bus capacitor absorbs are only estimated, and only after it fails, so a build with a tiny one looks safer here than it is. Many part values are estimates. Against klaudewerk’s own flight logs the model reads motor speed 15% low at 10-20% motor output and is within a few percent at 30-50%. Thrust can’t be trusted until the quad is weighed.',
+    'Піки зберігаються до наступного ввімкнення. Ламатися можуть MOSFET, конденсатор і мотори, інші деталі тільки позначаються. ШІМ усереднений: швидкі викиди напруги, які гасить конденсатор, тут лише оцінені, і лише після його відмови, тож збірка з крихітним виглядає безпечнішою, ніж є. Багато значень оцінені. Порівняно з логами klaudewerk модель занижує оберти на 15% при 10-20% на моторі й помиляється на кілька відсотків при 30-50%. Тязі не можна вірити, доки квад не зважений.'] };
 /* what each limit means, in the order the report lists them; the part it belongs to */
 const PART = ['bat','bat','bat','bat','bat','bat','cap','cap','esc','esc','esc','esc','mot','mot'];
 const WHO = ['bat', 'wire', 'cap', 'bec', 'esc', 'esc', 'esc', 'esc', 'mot', 'mot', 'mot', 'mot'];   /* PART_* in sim.h */
@@ -85,14 +85,14 @@ const WHY = [
   ['Braking motors push current back into the pack.', 'Мотори під час гальмування женуть струм назад у батарею.'],
   ['Hot LiPo cells swell, then burn.', 'Гарячі банки LiPo здуваються, потім горять.'],
   ['Land before 80% used.', 'Сідай до 80% витраченої ємності.'],
-  ['Above its rating the capacitor vents or shorts.', 'Вище номіналу конденсатор здувається або коротить.'],
+  ['A little above its rating the capacitor ages faster. Far above, from about 1.35 times, it heats itself up and vents.', 'Трохи вище номіналу конденсатор швидше старіє. Набагато вище, десь від 1.35 номіналу, гріє сам себе й розривається.'],
   ['Ripple current heats the capacitor from inside and dries it out.', 'Пульсації гріють конденсатор зсередини й висушують його.'],
   ['Current through one ESC channel.', 'Струм через один канал ESC.'],
   ['ESCs survive bursts only for seconds.', 'ESC витримує піки лише кілька секунд.'],
   ['The voltage spike when a MOSFET switches off. Above its rating it breaks down, usually as a short: smoke.', 'Викид напруги при закритті MOSFET. Вище номіналу його пробиває, зазвичай у коротке: дим.'],
   ['Too hot, and the MOSFET fails.', 'Перегрітий MOSFET виходить з ладу.'],
   ['Motor current against its datasheet peak.', 'Струм мотора проти піку з даташиту.'],
-  ['Hot windings lose insulation, hot magnets lose strength.', 'Гарячі обмотки втрачають ізоляцію, гарячі магніти слабшають.']];
+  ['Hot magnets lose strength for good, hotter windings melt their enamel and short.', 'Гарячі магніти слабшають назавжди, ще гарячіші обмотки плавлять емаль і замикаються.']];
 /* builds: changes on top of klaudewerk.ini; numbers without a datasheet are estimates */
 const BUILDS = [
   { n: ['Your quad', 'Твій квад'], d: {}, l: ['klaudewerk: 5", 6S, 1950 Kv. Press “Full throttle” and watch the voltage sag.', 'klaudewerk: 5", 6S, 1950 Kv. Натисни «Повний газ» і дивись, як просідає напруга.'] },
