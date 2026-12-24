@@ -96,7 +96,7 @@ typedef struct {
 enum { PART_BATT = 0, PART_LEADS, PART_CAP, PART_BEC, PART_ESC, PART_MOTOR = PART_ESC + NM, PART_N = PART_MOTOR + NM };
 enum { HEALTH_OK = 0, HEALTH_DEGRADED, HEALTH_FAILED };
 /* One step down in health. A part can take two of them at most, so the timeline never overflows. */
-typedef struct { double t; int part, level; char why[160]; } Fault;
+typedef struct { double t; int part, level; const char *fmt; char why[160]; } Fault;   /* fmt: same pointer = same cause */
 const char *sim_part_name(int part);
 
 /* ───────── state ───────── */
@@ -140,6 +140,8 @@ typedef struct {
     double pos[3], vel[3], q[4], w[3], acc_b[3];  /* acc_b: specific force in body axes (what an accelerometer reads), m/s² */
     Motor m[NM];
     /* battery and bus */
+    double tcap, p_form;        /* bus capacitor: core, °C; heat from its oxide conducting above the forming voltage, W */
+    double v_spike;             /* PWM spikes on top of the averaged bus, V; only once the capacitor is gone, else 0 */
     double soc, v1, tbatt, i_wire, v_cap, vbus, vbatt, ibatt, p_lead, p_esc_tot, p_mot_tot, p_cu_tot, p_fe_tot, wall_f;
     double turb[3], gbias[3];
     /* flight controller */

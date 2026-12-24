@@ -119,8 +119,50 @@ static void fault(Sim *s, int part, int level, const char *fmt, ...) {
     if (level <= s->health[part]) return;
     s->health[part] = level;
     Fault *f = &s->fault[s->nfault++];
-    f->t = sim_time(s); f->part = part; f->level = level;
+    f->t = sim_time(s); f->part = part; f->level = level; f->fmt = fmt;
     va_list ap; va_start(ap, fmt); vsnprintf(f->why, sizeof f->why, fmt, ap); va_end(ap);
+}
+
+/* Capacitor numbers that aren't on the first page of a datasheet */
+#define CAP_SURGE   1.15    /* surge rating / rated voltage, 30 s at a time (Chemi-Con, JIS C 5101) */
+#define CAP_FORM    1.35    /* forming voltage of the anode oxide / rated voltage (Cornell Dubilier AEappGUIDE: at least 1.35) */
+#define CAP_DT_RIP  5.0     /* K, core over the air at the rated ripple current; core limit = 105 °C + this (Chemi-Con E1001L, 5-3) */
+#define CAP_T_FAIL  150.0   /* °C, core: steam alone is at 4.8 bar, the vent opens and the capacitor dries out, estimate */
+#define CAP_HEAT    150.0   /* J/K per coulomb of C*V: 5 J/K for 1000 uF 35 V, from the volume of a 12.5x20 mm can, estimate */
+/* what stays on the bus without it: the ceramics on the ESC board, already derated for DC bias */
+#define CER_C       20e-6   /* F, estimate */
+#define CER_ESR     3e-3    /* ohm, estimate */
+
+/* Bus capacitor: ripple heats it, and above the forming voltage it conducts like a zener and cooks itself. Fails open. */
+static void check_cap(Sim *s) {
+    const Cfg *c = &s->c;
+    double s2 = 0;
+    if (s->health[PART_CAP] == HEALTH_FAILED) {
+        /* the leads ring with the ceramics every time a FET cuts its current off the bus: first peak of a damped LC.
+           Averaged PWM doesn't show it, so it is added to Vds. Independent PWM phases, squares add up */
+        double z = sqrt(s->Llead / s->Cbus), damp = (s->r0p + s->Rlead + s->ESR) / (2 * z);
+        for (int i = 0; i < NM; i++) { double x = s->m[i].i * sin(PI * s->m[i].duty); if (!(s->m[i].g_short > 0)) s2 += x * x; }
+        s->v_spike = sqrt(s2) * z * exp(-damp * PI / 2);
+        return;
+    }
+    for (int i = 0; i < NM; i++) { double dd = s->m[i].duty; s2 += s->m[i].i * s->m[i].i * dd * (1 - dd); }
+    double irip = sqrt(s2) * c->cap_share, p_rip = irip * irip * s->ESR;
+    double rth = CAP_DT_RIP / (c->cap_ripple_a * c->cap_ripple_a * s->ESR);
+    s->tcap += (p_rip + s->p_form - (s->tcap - c->t_amb) / rth) / (CAP_HEAT * s->Cbus * c->cap_v_rating) * s->dt;
+    if (s->vbus > CAP_SURGE * c->cap_v_rating)
+        fault(s, PART_CAP, HEALTH_DEGRADED, TR("%.1f V bus, over the surge rating of a %.0f V capacitor (%.1f V)",
+                                               "шина %.1f В, вище імпульсної межі конденсатора на %.0f В (%.1f В)"), s->vbus, c->cap_v_rating, CAP_SURGE * c->cap_v_rating);
+    if (s->tcap > 105 + CAP_DT_RIP)
+        fault(s, PART_CAP, HEALTH_DEGRADED, TR("core over %.0f °C at %.1f A of ripple: the electrolyte dries out",
+                                               "осердя вище %.0f °C при %.1f А пульсацій: електроліт висихає"), 105 + CAP_DT_RIP, irip);
+    if (s->tcap < CAP_T_FAIL) return;
+    if (s->p_form > p_rip)
+        fault(s, PART_CAP, HEALTH_FAILED, TR("vented, open circuit: %.1f V bus on a %.0f V capacitor, its oxide conducts above ~%.0f V",
+                                             "розірвало, обрив: шина %.1f В на конденсаторі %.0f В, оксид проводить вище ~%.0f В"), s->vbus, c->cap_v_rating, CAP_FORM * c->cap_v_rating);
+    else
+        fault(s, PART_CAP, HEALTH_FAILED, TR("vented, open circuit: overheated by %.1f A of ripple, rated for %.1f A",
+                                             "розірвало, обрив: перегрів від %.1f А пульсацій, розрахований на %.1f А"), irip, c->cap_ripple_a);
+    s->Cbus = CER_C; s->ESR = CER_ESR; s->p_form = 0;
 }
 
 /* MOSFETs: heat in the hottest junction of each channel. Too much voltage kills through that heat too (avalanche). */
@@ -135,7 +177,7 @@ static void check_fets(Sim *s) {
         double p_loss = share * M->p_esc, p_av = 0;
         if (M->vds_pk > vbr) {
             /* the loop inductance empties into the FET at every turn-off, E = L*I^2/2 * Vbr/(Vbr - Vbus), in one FET of the pair */
-            double ipk = fabs(M->i) + M->i_rip / 2, e = 0.5 * c->esc_loop_nh * 1e-9 * ipk * ipk * vbr / fmax(vbr - s->vbus, 1);
+            double ipk = fabs(M->i) + M->i_rip / 2, e = 0.5 * c->esc_loop_nh * 1e-9 * ipk * ipk * vbr / fmax(vbr - s->vbus - s->v_spike, 1);
             p_av = 2 * share * e * c->esc_pwm_khz * 1e3;
             fault(s, PART_ESC + i, HEALTH_DEGRADED, TR("Vds spikes to %.0f V, over the breakdown of %.0f V MOSFETs (~%.0f V): avalanche at turn-off",
                                                        "викиди Vds до %.0f В, вище пробою MOSFET на %.0f В (~%.0f В): лавина при закритті"), M->vds_pk, c->esc_fet_v, vbr);
@@ -335,7 +377,7 @@ void sim_reset(Sim *s, const Cfg *cfg) {
         M->temp = M->tesc = c->t_amb; M->ph = urand(&s->rng) * 2 * PI; M->imb = 0.5 + urand(&s->rng);
         M->ge = M->ce = M->wl = M->vrs = 1;
     }
-    s->soc = c->soc0; s->tbatt = c->t_amb;
+    s->soc = c->soc0; s->tbatt = s->tcap = c->t_amb;
     s->v_cap = s->vbus = s->vbatt = c->cells * cell_ocv(s->soc);
     for (int a = 0; a < 3; a++) s->gbias[a] = c->gyro_bias * (2 * urand(&s->rng) - 1);
     for (int a = 0; a < 3; a++) {
@@ -520,17 +562,23 @@ static void step(Sim *s) {
         /* implicit in the current: R/L of the leads is faster than the step, an explicit step rings or blows up */
         double g = dt / s->Llead, gs = 0;
         for (int i = 0; i < NM; i++) gs += m[i].g_short;
-        if (gs > 0) {
-            /* shorted bridges across the bus: the same circuit, implicit in the bus voltage too, a few milliohms are too stiff otherwise */
-            double z = s->ESR + dt / s->Cbus, a = 1 / (1 + z * gs);
+        double vf = s->health[PART_CAP] == HEALTH_FAILED ? 1e9 : CAP_FORM * c->cap_v_rating;
+        int zener = s->v_cap >= vf;   /* the capacitor holds vf and turns the rest of the current into heat */
+        if (gs > 0 || zener || dt * dt > 4 * s->Llead * s->Cbus) {
+            /* shorted bridges across the bus, or leads and a small capacitor that ring faster than the step:
+               the same circuit, implicit in the bus voltage too. The explicit one below blows up there */
+            double z = s->ESR + (zener ? 0 : dt / s->Cbus), a = 1 / (1 + z * gs);
             s->i_wire = (s->i_wire + g * (vb_oc - a * (s->v_cap - z * i_load))) / (1 + g * (s->r0p + s->Rlead + a * z));
             s->vbus = a * (s->v_cap + z * (s->i_wire - i_load));
-            s->v_cap += (s->i_wire - i_load - gs * s->vbus) / s->Cbus * dt;
+            double ic = s->i_wire - i_load - gs * s->vbus;
+            s->p_form = zener ? fmax(vf * ic, 0) : 0;
+            s->v_cap += ic / s->Cbus * dt;
         } else {
             s->i_wire = (s->i_wire + g * (vb_oc - s->v_cap + s->ESR * i_load)) / (1 + g * (s->r0p + s->Rlead + s->ESR));
             s->v_cap += (s->i_wire - i_load) / s->Cbus * dt;
             s->vbus = s->v_cap + s->ESR * (s->i_wire - i_load);
         }
+        if (s->v_cap > vf) s->v_cap = vf;
         s->ibatt = s->i_wire;
         s->vbatt = vb_oc - s->ibatt * s->r0p;
         s->p_lead = s->ibatt * s->ibatt * s->Rlead;
@@ -574,6 +622,7 @@ static void step(Sim *s) {
             M->ge = ge; M->ce = ce; M->wl = wl; M->vrs = vrs;
             M->T = T0 * ge * ce * wl * vrs;
             motor_drive(s, M, s->vbus, Q0 * vrs, dt);
+            if (s->v_spike > 0) M->vds_pk += s->v_spike;
             M->ph += s->spin[i] * M->w * dt;
             s->p_esc_tot += M->p_esc; s->p_cu_tot += M->p_cu; s->p_fe_tot += M->p_fe; s->p_mot_tot += M->p_cu + M->p_fe;
             wsum += M->w;
@@ -596,6 +645,7 @@ static void step(Sim *s) {
             for (int i = 0; i < NM; i++) m[i].tesc = fmin(m[i].tesc, T_COPPER);
         }
         check_fets(s);
+        check_cap(s);
         for (int a = 0; a < 2; a++) Fb[a] += -c->rotor_drag_k * wsum * vair_b[a];
         Fb[0] += -0.5 * c->rho * c->cda_xy * vair_b[0] * fabs(vair_b[0]);
         Fb[1] += -0.5 * c->rho * c->cda_xy * vair_b[1] * fabs(vair_b[1]);
@@ -688,11 +738,12 @@ static void step(Sim *s) {
             /* capacitor ripple from 4 channels (independent PWM phases, squares add up) */
             double s2 = 0;
             for (int i = 0; i < NM; i++) { double dd = m[i].duty; s2 += m[i].i * m[i].i * dd * (1 - dd); }
-            double icap = sqrt(s2) * c->cap_share;
+            double icap = s->health[PART_CAP] == HEALTH_FAILED ? 0 : sqrt(s2) * c->cap_share;
             st->cap_rip_max = fmax(st->cap_rip_max, icap);
             st->icap2_f += kf1 * (icap * icap - st->icap2_f); st->icap_fmax = fmax(st->icap_fmax, sqrt(st->icap2_f));
             double vr = 0;
             for (int i = 0; i < NM; i++) { double dd = m[i].duty; vr = fmax(vr, fabs(m[i].i) * dd * (1 - dd) / (fpwm * s->Cbus) + s->ESR * fabs(m[i].i) * c->cap_share); }
+            if (s->health[PART_CAP] == HEALTH_FAILED) vr = 2 * s->v_spike;
             st->cap_vrip_max = fmax(st->cap_vrip_max, vr);
         }
         if (pos[2] > 0.5 && sqrt(dot(vel, vel)) < 0.3 && t > 1) {
