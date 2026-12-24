@@ -63,7 +63,7 @@ Energy taken from the bus is accounted for to within 0.01% on three test scenari
 - **Three-phase commutation:** the BLDC is reduced to an equivalent DC motor.
 - **Air near walls and ceilings:** empirical formulas, not CFD. The vortex ring model is simplified.
 - **Frame resonance:** the frame is perfectly rigid.
-- **Most failures:** MOSFETs (avalanche or overheating, then a short across the bus), the bus capacitor (vents and goes open) and motors (weakened magnets, shorted turns) break. The battery, wires and BECs are only flagged as overloaded.
+- **Some failures:** MOSFETs (avalanche or overheating, then a short across the bus), the bus capacitor (vents and goes open) motors (weakened magnets, shorted turns), the battery (drained too far, swollen, on fire), its leads and XT60 (cooked, then open) and the BEC with the flight controller (burnt or starved) break. The frame, props and radio link never do, and all battery cells are identical.
 - **Your exact parts:** many values in `klaudewerk.ini` are estimates. Replace them with your own.
 
 ## Scenario
