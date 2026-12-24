@@ -36,7 +36,7 @@ void cfg_defaults(Cfg *c) {
     c->pidsum_lim = 500; c->iterm_lim = 400; c->idle = 0.055; c->airmode = 1; c->rc_smooth = 60;
     c->rx_hz = 500; c->rx_baud = 420000; c->rx_bytes = 26; c->rx_air_ms = 1.0;
     c->bec5_a_max = 2.0; c->bec5_eff = 0.85; c->load5_a = 0.45; c->bec9_a_max = 2.0; c->bec9_eff = 0.88;
-    c->load9_a = 0.55;
+    c->load9_a = 0.55; c->bec_vmax = 36;
     c->t_amb = 10; c->rho = 1.25; c->turb = 0.6; c->wall_x = 5.0; c->ceil_z = 0;
     c->duration = 21; c->dt_us = 5; c->log_hz = 1000; c->seed = 1;
     c->pk_pos = 1.2; c->pk_vel = 3.0; c->pk_posz = 2.0; c->pk_velz = 4.0; c->pk_iz = 1.0;
@@ -170,6 +170,7 @@ static const CfgField fields[] = {
     F("bec9_a_max", bec9_a_max, G_BEC, "9 V BEC rating", "Номінал BEC 9 В", "A", "", "", 0.1, 20),
     F("bec9_eff", bec9_eff, G_BEC, "9 V BEC efficiency", "ККД BEC 9 В", "", "", "", 0.3, 1),
     F("load9_a", load9_a, G_BEC, "9 V load", "Навантаження 9 В", "A", "Video transmitter.", "Відеопередавач.", 0, 20),
+    F("bec_vmax", bec_vmax, G_BEC, "Highest input voltage", "Гранична вхідна напруга", "V", "Absolute maximum of the regulator that feeds the flight controller, from its datasheet: about 7 for a 1S board.", "Гранична напруга регулятора, що живить польотник, з даташиту: близько 7 для плати на 1S.", 4, 100),
 
     F("t_amb", t_amb, G_ENV, "Air temperature", "Температура повітря", "°C", "", "", -30, 50),
     F("rho", rho, G_ENV, "Air density", "Густина повітря", "kg/m³", "", "", 0.6, 1.5),

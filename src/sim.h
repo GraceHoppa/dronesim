@@ -47,7 +47,7 @@ typedef struct {
     /* receiver */
     double rx_hz, rx_baud, rx_bytes, rx_air_ms;
     /* electronics power */
-    double bec5_a_max, bec5_eff, load5_a, bec9_a_max, bec9_eff, load9_a;
+    double bec5_a_max, bec5_eff, load5_a, bec9_a_max, bec9_eff, load9_a, bec_vmax;
     /* environment */
     double t_amb, rho, wind[3], turb, wall_x, ceil_z;
     /* simulation */
@@ -144,6 +144,7 @@ typedef struct {
     /* battery and bus */
     double tcap, p_form;        /* bus capacitor: core, °C; heat from its oxide conducting above the forming voltage, W */
     double v_spike;             /* PWM spikes on top of the averaged bus, V; only once the capacitor is gone, else 0 */
+    int fc_off;                 /* the flight controller is dead or has reset: no motor commands, ESCs let go */
     double soc, v1, tbatt, i_wire, v_cap, vbus, vbatt, ibatt, p_lead, p_esc_tot, p_mot_tot, p_cu_tot, p_fe_tot, wall_f;
     double turb[3], gbias[3];
     /* flight controller */

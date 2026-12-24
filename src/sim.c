@@ -231,6 +231,27 @@ static void check_motors(Sim *s) {
     }
 }
 
+/* BEC numbers */
+#define BEC_VBR     1.3     /* real breakdown / absolute maximum input, taken from MOSFETs (FET_VBR), estimate */
+#define FC_VMIN     2.5     /* V on the bus: an STM32F405 needs 1.8 V plus the regulator's drop. Lower than any real board gives up, estimate */
+
+/* BEC, and with it the flight controller, receiver and video transmitter: one part, they all die with their regulator */
+static void check_bec(Sim *s) {
+    const Cfg *c = &s->c;
+    double v = s->vbus + s->v_spike;
+    if (v > BEC_VBR * c->bec_vmax) {
+        fault(s, PART_BEC, HEALTH_FAILED, TR("burnt by %.1f V, made for %.0f V: flight controller dead, no motor commands",
+                                             "згорів від %.1f В, розрахований на %.0f В: польотник мертвий, моторами ніхто не керує"), v, c->bec_vmax);
+        s->fc_off = 1;
+    }
+    if (v > c->bec_vmax)
+        fault(s, PART_BEC, HEALTH_DEGRADED, TR("%.1f V at its input, over the %.0f V maximum", "%.1f В на вході, вище граничних %.0f В"), v, c->bec_vmax);
+    if (s->vbus < FC_VMIN && !s->fc_off) {
+        fault(s, PART_BEC, HEALTH_DEGRADED, TR("starved, %.1f V bus: the flight controller resets and disarms", "голодує, шина %.1f В: польотник перезавантажується, мотори вимкнено"), s->vbus);
+        s->fc_off = 1;
+    }
+}
+
 /* ───────────────────────── one motor channel ───────────────────────── */
 /* The ESC doesn't jump in duty: slew limit (like ramp-up in ESC firmware) and, if set, a current limit */
 void motor_esc(const Sim *s, Motor *M, double dt) {
@@ -271,8 +292,8 @@ void motor_drive(const Sim *s, Motor *M, double vbus, double Qa, double dt) {
     /* in dead time the current runs through a body diode, so the bus gives nothing and the motor sees -Vf */
     double vdio = 2 * c->esc_dead_ns * 1e-9 * fpwm * c->esc_vf;
     double vt = deff * vbus - sgn(M->i) * vdio;
-    int dead = M->g_short > 0;
-    /* a dead bridge only rectifies: the body diodes let the motor current flow into the bus, never out of it */
+    int dead = M->g_short > 0 || s->fc_off;
+    /* a dead bridge, or one without commands, only rectifies: the body diodes let the motor current flow into the bus, never out of it */
     if (dead) { deff = 0; vt = (vbus + 2 * c->esc_vf) * (M->i > 0 ? -1 : 1); }
     double di = (vt - (rm + 2 * rds) * M->i - ke * M->w) / lm;
     M->Qa = Qa;
@@ -584,6 +605,7 @@ static void step(Sim *s) {
                     if (t > 0.5) { st->mo_noise += hf * hf; st->mo_n += 1; }
                 }
                 if (s->fc_mode == FC_EXTERNAL) for (int i = 0; i < NM; i++) out[i] = pend_duty[i] = clampd(s->ext_motor[i], 0, 1);
+                if (s->fc_off) for (int i = 0; i < NM; i++) out[i] = pend_duty[i] = 0;
                 s->pend_t = t + s->dshot_lat;
             }
         }
@@ -591,7 +613,7 @@ static void step(Sim *s) {
         for (int i = 0; i < NM; i++) motor_esc(s, &m[i], dt);
 
         /* ── power path: battery -> leads -> bus capacitor ── */
-        double i_load = aux_current(c, fmax(s->vbus, 1));
+        double i_load = s->fc_off ? 0 : aux_current(c, fmax(s->vbus, 1));
         for (int i = 0; i < NM; i++) i_load += m[i].i_bus;
         double vb_oc = c->cells * (cell_ocv(s->soc) - s->v1 / c->cells);
         /* leads (R, L) and battery R0 form one branch; the capacitor with its ESR sits on the bus */
@@ -683,6 +705,7 @@ static void step(Sim *s) {
         check_fets(s);
         check_cap(s);
         check_motors(s);
+        check_bec(s);
         for (int a = 0; a < 2; a++) Fb[a] += -c->rotor_drag_k * wsum * vair_b[a];
         Fb[0] += -0.5 * c->rho * c->cda_xy * vair_b[0] * fabs(vair_b[0]);
         Fb[1] += -0.5 * c->rho * c->cda_xy * vair_b[1] * fabs(vair_b[1]);

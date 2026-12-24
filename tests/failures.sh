@@ -61,6 +61,7 @@ prop_d_in = 1.22
 cp0 = 0.09
 prop_j = 6e-9
 imb_gmm = 0.005
+bec_vmax = 7
 wind = 0 0 0
 turb = 0
 wall_x = 0
@@ -80,6 +81,11 @@ never 1s_quad_1s 'degraded|FAILED|CRASH' 'the whoop flies on 1S'
 fly 1s_quad_6s "$whoop"
 want 1s_quad_6s '^ +0\.00.* ESC [-1-4, ]+: FAILED, 20 V MOSFET shorted: avalanche, 25\.. V bus' '6S shorts 20 V MOSFETs within 10 ms'
 want 1s_quad_6s 'capacitor: FAILED, vented' 'the 10 V capacitor holds the bus down for a moment, then vents'
+
+fly 1s_quad_6s_30v "$whoop
+esc_fet_v = 30"
+want 1s_quad_6s_30v '^ +0\.000. s +BEC: FAILED, burnt by 25\.. V' '30 V MOSFETs live, the 7 V regulator of a 1S board dies at once'
+never 1s_quad_6s_30v 'ESC.*FAILED|Max height [1-9]' 'it never takes off'
 
 fly 40v_fets_8s "cells = 8
 $punch"
