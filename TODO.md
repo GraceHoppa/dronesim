@@ -8,9 +8,15 @@ Status: `[ ]` not started · `[~]` in progress · `[x]` done
 - [x] **P0-1. Core as a step-by-step library** (`core-engineer`)
   Checked: flight logs byte-identical to the old program on three scenarios; all report and bench numbers equal.
 
-- [ ] **P0-2. Failure model: what burns, shorts or catches fire** (`core-engineer`)
+- [~] **P0-2. Failure model: what burns, shorts or catches fire** (`core-engineer`)
+  Done: health of every part with cause and time (`fault()` in `src/sim.c`), the timeline in the report and the page, and MOSFETs: avalanche and overheating heat the junction, 380 °C shorts the bridge across the bus. `tests/failures.sh` (`ctest`): 6S shorts a 1S quad with 20 V FETs (rating assumed) in about 2 ms.
+  Left:
+  - "40 V FETs on 8S" only degrades: spikes reach 52-54 V, but 5 nH of loop inductance holds too little energy to burn a FET. Next to look at: the 35 V capacitor (its bus reaches 36-38 V) and the fast spikes hidden by averaged PWM (P1-4).
+  - "6S on a 1S quad" with 30 V FETs: the FETs survive, so the BEC and the motors have to decide it.
+  - MOSFET: solder melting at about 217 °C, a short that burns open, wear from repeated avalanche.
+  - A physics step too long for a tiny bus capacitor (10 µF at 5 µs) makes the bus voltage blow up, which now shows as a false avalanche failure. Same circuit, implicit in the bus voltage, fixes it, but changes every log slightly.
+
   Components should really break, and that should affect the flight:
-  - MOSFET: Vds above the limit -> avalanche -> shorted FET (channel gone, short-circuit current, sag); Tj above the limit -> thermal breakdown.
   - Motor: winding above ~150 °C -> shorted turns (R drops, current rises, motor stops); magnets above Tmax -> Kv shift.
   - Capacitor: over voltage or overheated -> open circuit (bus spikes grow).
   - Battery: cell below 2.5 V under load -> damage; above 80 °C -> swelling/fire.
