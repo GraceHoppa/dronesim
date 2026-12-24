@@ -24,7 +24,7 @@ output, .num { font-variant-numeric:tabular-nums; }
 canvas { display:block; width:100%; } #view { height:430px; touch-action:none; cursor:grab; }
 .ctl { display:flex; gap:6px; flex-wrap:wrap; align-items:center; margin-top:8px; } #thr { flex:1; min-width:140px; accent-color:var(--series); }
 .tiles { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; margin-bottom:8px; } .tiles b { display:block; font-size:20px; font-weight:600; } .tiles span { color:var(--ink2); font-size:12px; }
-#verdict { font-size:16px; font-weight:600; margin-bottom:8px; }
+#verdict { white-space:pre-line; font-size:16px; font-weight:600; margin-bottom:8px; }
 .row { padding:7px 0; border-top:1px solid var(--line); } .row .h { display:flex; gap:8px; justify-content:space-between; } .row b { white-space:nowrap; } .row .why { color:var(--ink2); font-size:13px; }
 .meter { height:6px; border-radius:3px; background:var(--line); margin:5px 0 3px; overflow:hidden; } .meter i { display:block; height:100%; border-radius:3px; }
 .plots { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; padding:0 16px 12px; } .plots canvas { height:130px; }
@@ -70,13 +70,14 @@ const T = {
   bench: ['Strapped to the bench', 'Закріплений на стенді'], fly: ['Hovering free', 'Висить вільно'],
   p0: ['Voltage at the ESC, V', 'Напруга на ESC, В'], p1: ['Battery current, A', 'Струм батареї, А'], p2: ['Motor speed, average, rpm', 'Оберти моторів, середні, об/хв'],
   allok: ['Nothing is over its limit so far', 'Поки ніщо не перевищило межу'], close: ['Close to the limit: ', 'Близько до межі: '], over: ['Over the limit: ', 'Перевищено межу: '], limit: ['limit', 'межа'],
-  over1: ['OVER', 'ПОНАД МЕЖУ'], warn1: ['CLOSE', 'БЛИЗЬКО'], ok1: ['OK', 'OK'], crash: ['Crashed. Power up again.', 'Краш. Увімкни знову.'],
+  broke: ['Damage, in order:', 'Пошкодження, за часом:'], over1: ['OVER', 'ПОНАД МЕЖУ'], warn1: ['CLOSE', 'БЛИЗЬКО'], ok1: ['OK', 'OK'], crash: ['Crashed. Power up again.', 'Краш. Увімкни знову.'],
   slow: ['this computer runs it slower', 'цей комп’ютер рахує повільніше'],
   bat: ['Battery', 'Батарея'], cap: ['Capacitor', 'Конденсатор'], mot: ['Motors', 'Мотори'], peak: ['peak', 'пік'],
-  honest: ['Peaks are kept until you power up again. Parts are only marked, they don’t break yet. PWM is averaged, so the fast voltage spikes a bus capacitor absorbs are missing: a build without one looks safer here than it is. Many part values are estimates. Against klaudewerk’s own flight logs the model reads motor speed 15% low at 10-20% motor output and is within a few percent at 30-50%. Thrust can’t be trusted until the quad is weighed.',
-    'Піки зберігаються до наступного ввімкнення. Деталі лише позначаються, вони ще не ламаються. ШІМ усереднений, тож швидких викидів напруги, які гасить конденсатор, тут немає: збірка без нього виглядає безпечнішою, ніж є. Багато значень оцінені. Порівняно з логами klaudewerk модель занижує оберти на 15% при 10-20% на моторі й помиляється на кілька відсотків при 30-50%. Тязі не можна вірити, доки квад не зважений.'] };
+  honest: ['Peaks are kept until you power up again. Only MOSFETs break so far, other parts are just marked. PWM is averaged, so the fast voltage spikes a bus capacitor absorbs are missing: a build without one looks safer here than it is. Many part values are estimates. Against klaudewerk’s own flight logs the model reads motor speed 15% low at 10-20% motor output and is within a few percent at 30-50%. Thrust can’t be trusted until the quad is weighed.',
+    'Піки зберігаються до наступного ввімкнення. Поки ламаються лише MOSFET, інші деталі тільки позначаються. ШІМ усереднений, тож швидких викидів напруги, які гасить конденсатор, тут немає: збірка без нього виглядає безпечнішою, ніж є. Багато значень оцінені. Порівняно з логами klaudewerk модель занижує оберти на 15% при 10-20% на моторі й помиляється на кілька відсотків при 30-50%. Тязі не можна вірити, доки квад не зважений.'] };
 /* what each limit means, in the order the report lists them; the part it belongs to */
 const PART = ['bat','bat','bat','bat','bat','bat','cap','cap','esc','esc','esc','esc','mot','mot'];
+const WHO = ['bat', 'wire', 'cap', 'bec', 'esc', 'esc', 'esc', 'esc', 'mot', 'mot', 'mot', 'mot'];   /* PART_* in sim.h */
 const WHY = [
   ['More current than the label promises, even for a moment. The pack sags, heats and ages.', 'Більше струму, ніж обіцяє наклейка, навіть на мить. Батарея просідає, гріється й старіє.'],
   ['Held current. Real packs manage about a third of the C on the label.', 'Тривалий струм. Реальні батареї тримають близько третини C з наклейки.'],
@@ -166,17 +167,19 @@ const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).
 let C = {}; const colors = () => { for (const k of ['ink', 'ink2', 'line', 'axis', 'series', 'good', 'warn', 'bad', 'part', 'card']) C[k] = css('--' + k); };
 let worst = {};
 function report() {
-  const n = X.report(), list = []; let k = 0; worst = { bat: 0, cap: 0, esc: 0, mot: 0 };
+  const n = X.report(), list = [], broke = []; let k = 0; worst = { bat: 0, cap: 0, esc: 0, mot: 0 };
   for (let i = 0; i < n; i++) {
     const st = X.row_num(i, 3); if (!st) continue;
+    if (st === 4) { broke.push([WHO[X.row_num(i, 0)], str(X.row_text(i, 2))]); continue; }
     const id = k++, value = X.row_num(i, 0), warn = X.row_num(i, 1), limit = X.row_num(i, 2);
     if (id === 2 && value > 100) continue;               /* no sample yet */
     if (PART[id]) worst[PART[id]] = Math.max(worst[PART[id]], st - 1);
     list.push({ id, st, value, limit, use: warn > limit ? limit / value : value / limit, name: str(X.row_text(i, 1)), unit: str(X.row_text(i, 3)) });
   }
+  for (const [w] of broke) worst[w] = 2;
   list.sort((a, b) => b.st - a.st || b.use - a.use);
   const over = list.filter(r => r.st === 3), near = list.filter(r => r.st === 2);
-  const head = S.crash ? tr('crash') : over.length ? tr('over') + over.length : near.length ? tr('close') + near.length : tr('allok');
+  const head = broke.length ? [S.crash ? tr('crash') : '', tr('broke'), ...broke.map(b => b[1])].join('\n').trim() : S.crash ? tr('crash') : over.length ? tr('over') + over.length : near.length ? tr('close') + near.length : tr('allok');
   if ($('verdict').textContent !== head) $('verdict').textContent = head;
   $('verdict').style.color = '';
   fill($('bad'), list.filter(r => r.st > 1)); fill($('ok'), list.filter(r => r.st === 1));
