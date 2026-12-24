@@ -54,6 +54,17 @@ Status: `[ ]` not started · `[~]` in progress · `[x]` done
   Done: `--replay` compares rpm, thrust and battery sag with a Betaflight log and marks anything more than 10% off. Typical error on a synthetic log from the simulator itself: 0.1%.
   Left: overlay plots "model vs flight" in the GUI.
 
+- [ ] **P0-8. Fixes found by maxing out the sliders in `dronesim.html`** (do these first)
+  Test build: 8S, 3000 mAh, 20 mΩ/cell, 3500 Kv, 7" props, 1.5 kg, 0.5 m leads, 40 °C.
+  1. Thrust to weight assumes a fixed 10% voltage drop (`sim_bench` in `src/sim.c`). It shows 31.1:1 for the test build and 10.8:1 for klaudewerk, where the bench table gives about 9.5:1. Use the real sag.
+  2. `settle()` in `src/sim.c` doesn't converge with a high-resistance pack: the bench prints 0 rpm from 50% throttle up. Solve for the bus voltage by bisection; hover throttle uses it too.
+  3. Warn when props hit each other: 7" is 178 mm, but the motors are 160 mm apart (largest that clears: about 6.3"). Say that the 7" button uses longer arms.
+  4. Scale battery mass with cells and capacity in the page and add the difference to the total mass. It stays at 185 g, so an 8S 3000 heats about 3 times too fast.
+  5. An empty battery must be empty: `cell_ocv` holds 3.3 V below 0% charge, so the pack feeds the motors forever.
+  6. Battery fire: above a set temperature (about 150-200 °C, find a source) the pack dies, power goes, motors stop. The test build reached 413 °C. First piece of P0-2.
+  7. Brownout: the flight controller keeps flying at 0.78 V per cell. Below its minimum input it should reset and the motors stop. Part of P0-2.
+  Check: klaudewerk's thrust to weight matches its bench table; the test build gives a monotonic bench; full throttle on it ends in a dead battery, not 413 °C.
+
 - [ ] **P0-7. Low-throttle rpm error found by the replay** (`core-engineer`)
   On klaudewerk the model reads rpm 15% low at 10-20% duty and 28% low below 10%. Dead time 300 -> 0 ns removes about half of the typical error. To check: real dead time, soft switching when the ripple current reverses, Kv and i0 on the bench, windmilling in forward flight. Needs the quad's weight and a thrust stand (P1-7).
   Check: median error below 5% in every duty bin on logs not used for the fit.
