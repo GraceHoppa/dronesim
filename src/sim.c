@@ -692,7 +692,9 @@ static void step(Sim *s) {
             s->vbus = s->v_cap + s->ESR * (s->i_wire - i_load);
         }
         if (s->v_cap > vf) s->v_cap = vf;
-        if (s->v_cap < 0) s->v_cap = 0;   /* the body diodes hold it there */
+        /* cut off from the battery, the bus can't be pulled below ground: the body diodes hold it */
+        if (s->v_cap < 0) s->v_cap = 0;
+        if (open && s->vbus < 0) s->vbus = 0;
         s->ibatt = s->i_wire;
         s->vbatt = vb_oc - s->ibatt * s->r0p;
         s->p_lead = s->ibatt * s->ibatt * s->Rlead;
