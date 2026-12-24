@@ -149,6 +149,21 @@ duration = 66
 event = 2 stick 64 0 0 0 0.45"
 want weak_magnets 'motors 1-4: degraded, magnets at .* Kv 1950 -> 20' 'a minute of overload in summer: Kv shifts for good'
 never weak_magnets 'motor.*FAILED' 'the winding still holds'
+# the last 5% of a small pack
+fly empty_pack 'cap_mah = 450
+r0_mohm = 10.7
+r1_mohm = 6.7
+batt_mass_g = 80
+mass = 0.575
+soc0 = 0.05
+wall_x = 0
+duration = 45
+event = 0 goto 0 0 3'
+want empty_pack 'battery: degraded, drained below 2\.5 V' 'flown to the end, the pack is damaged'
+want empty_pack 'BEC: degraded, starved' 'the flight controller goes down with it'
+if tail -1 "$tmp/empty_pack.csv" | awk -F, '{exit !($4 < 0.1 && $25 == 0)}'; then echo 'ok   empty_pack: it ends on the ground with the motors stopped'
+else echo 'FAIL empty_pack: an empty pack still feeds the motors'; bad=1; fi
+
 fly thin_leads 'lead_len_m = 0.3
 lead_mohm_per_m = 21
 cap_mah = 3000
@@ -160,4 +175,15 @@ event = 2 stick 4 0 0 0 1'
 want thin_leads 'leads: degraded, wire over 200' 'AWG18 at full throttle cooks its insulation'
 want thin_leads 'leads: FAILED, open circuit: wire' 'then its solder joints melt'
 
+fly burning_pack 'cap_mah = 1200
+r0_mohm = 12
+lead_mohm_per_m = 2
+xt60_mohm = 0.2
+batt_mass_g = 120
+t_amb = 40
+wall_x = 0
+duration = 26
+event = 0 goto 0 0 3
+event = 2 stick 24 0 0 0 1'
+want burning_pack 'battery: FAILED, fire' 'a tired pack at full throttle burns'
 exit $bad

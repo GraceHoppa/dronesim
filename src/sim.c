@@ -40,9 +40,13 @@ static void q2R(const double q[4], double R[3][3]) {
 static void mulR(double R[3][3], const double v[3], double o[3]) { for (int i = 0; i < 3; i++) o[i] = R[i][0] * v[0] + R[i][1] * v[1] + R[i][2] * v[2]; }
 static void mulRT(double R[3][3], const double v[3], double o[3]) { for (int i = 0; i < 3; i++) o[i] = R[0][i] * v[0] + R[1][i] * v[1] + R[2][i] * v[2]; }
 
+#define SOC_FLAT    0.10    /* share of the capacity between 0% and a cell at 0 V. Forced past that a cell reverses, and copper shorts
+                               it from -12% on (Guo 2016, Sci Rep 6:30248); the straight line down is an estimate */
+
 double cell_ocv(double soc) {
     static const double s[] = {0, .05, .10, .20, .30, .40, .50, .60, .70, .80, .90, 1.0};
     static const double v[] = {3.30, 3.55, 3.64, 3.70, 3.74, 3.78, 3.82, 3.87, 3.93, 4.00, 4.08, 4.20};
+    if (soc < 0) return fmax(0, v[0] * (1 + soc / SOC_FLAT));
     soc = clampd(soc, 0, 1);
     for (int i = 1; i < 12; i++) if (soc <= s[i]) return v[i - 1] + (v[i] - v[i - 1]) * (soc - s[i - 1]) / (s[i] - s[i - 1]);
     return 4.2;
@@ -242,6 +246,25 @@ static void check_motors(Sim *s) {
         M->shorted = fmax(M->shorted, fmin(WIRE_COIL + (M->temp - c->motor_wire_t) / WIRE_SPREAD, WIRE_MAX));
         M->temp = fmin(M->temp, T_COPPER);
     }
+}
+
+/* Battery numbers */
+#define CELL_VMIN   2.5     /* V: a LiCoO2 cell discharged below it starts to dissolve the copper of its anode (Hossain) */
+#define BATT_SWELL  80.0    /* °C, the protective layer (SEI) on the anode breaks down and makes gas (Adv. Energy Sustain. Res. 2021, 2000059) */
+#define BATT_FIRE   150.0   /* °C: the PE separator has melted (140), runaway starts at 104-144 depending on the charge (Energies 2018, 11, 2191). Late side, estimate */
+
+/* Battery: one cell stands for all. Copper dissolves once the anode runs out of lithium, so the voltage that counts is the one
+   behind R0: a full pack that sags isn't hurt. What it costs shows on the next charge, not in this flight. */
+static void check_batt(Sim *s) {
+    if (s->health[PART_BATT] == HEALTH_FAILED) return;
+    if (cell_ocv(s->soc) - s->v1 / s->c.cells < CELL_VMIN)
+        fault(s, PART_BATT, HEALTH_DEGRADED, TR("drained below %.1f V per cell (%.1f V under load), %.0f mAh used: lasting damage",
+                                                "розряд нижче %.1f В/банку (%.1f В під навантаженням), взято %.0f мА·год: псується назавжди"), CELL_VMIN, s->st.vc_f, s->st.mah);
+    if (s->tbatt > BATT_SWELL)
+        fault(s, PART_BATT, HEALTH_DEGRADED, TR("over %.0f °C at %.0f A: the cells make gas and swell", "понад %.0f °C при %.0f А: банки газують і здуваються"), BATT_SWELL, s->ibatt);
+    if (s->tbatt > BATT_FIRE)
+        fault(s, PART_BATT, HEALTH_FAILED, TR("fire: %.0f °C at %.0f A, the separator melts and the cells run away, no power",
+                                              "пожежа: %.0f °C при %.0f А, сепаратор плавиться, тепловий розгін, живлення нема"), s->tbatt, s->ibatt);
 }
 
 /* Leads and connector: each is one lump, no heat flows into the pads or between them. Silicone doesn't melt, the solder does. */
@@ -645,8 +668,8 @@ static void step(Sim *s) {
         /* ── power path: battery -> leads -> bus capacitor ── */
         double i_load = s->fc_off ? 0 : aux_current(c, fmax(s->vbus, 1));
         for (int i = 0; i < NM; i++) i_load += m[i].i_bus;
-        int open = s->health[PART_LEADS] == HEALTH_FAILED;
-        double vb_oc = c->cells * (cell_ocv(s->soc) - s->v1 / c->cells);
+        int no_batt = s->health[PART_BATT] == HEALTH_FAILED, open = no_batt || s->health[PART_LEADS] == HEALTH_FAILED;
+        double vb_oc = no_batt ? 0 : fmax(c->cells * (cell_ocv(s->soc) - s->v1 / c->cells), 0);
         /* leads (R, L) and battery R0 form one branch; the capacitor with its ESR sits on the bus */
         /* implicit in the current: R/L of the leads is faster than the step, an explicit step rings or blows up */
         double g = open ? 0 : dt / s->Llead, gs = 0;
@@ -738,6 +761,7 @@ static void step(Sim *s) {
         check_fets(s);
         check_cap(s);
         check_motors(s);
+        check_batt(s);
         check_leads(s);
         check_bec(s);
         for (int a = 0; a < 2; a++) Fb[a] += -c->rotor_drag_k * wsum * vair_b[a];
@@ -787,7 +811,7 @@ static void step(Sim *s) {
         double v1p = s->v1;
         s->v1 += (s->ibatt * s->r1p - s->v1) / c->tau1 * dt;
         double pb = s->ibatt * s->ibatt * s->r0p + v1p * s->ibatt;
-        s->tbatt += (pb - (s->tbatt - c->t_amb) / c->batt_rth) / (c->batt_mass_g * 1.0) * dt;
+        if (!no_batt) s->tbatt += (pb - (s->tbatt - c->t_amb) / c->batt_rth) / (c->batt_mass_g * 1.0) * dt;
         st->mah += s->ibatt * dt / 3.6;
 
         /* slow noise: turbulence and vortex ring state */
