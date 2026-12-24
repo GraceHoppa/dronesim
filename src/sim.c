@@ -446,8 +446,9 @@ static void step(Sim *s) {
         for (int i = 0; i < NM; i++) i_load += m[i].i_bus;
         double vb_oc = c->cells * (cell_ocv(s->soc) - s->v1 / c->cells);
         /* leads (R, L) and battery R0 form one branch; the capacitor with its ESR sits on the bus */
-        double di_w = (vb_oc - s->i_wire * (s->r0p + s->Rlead) - s->v_cap) / s->Llead;
-        s->i_wire += di_w * dt;
+        /* implicit in the current: R/L of the leads is faster than the step, an explicit step rings or blows up */
+        double g = dt / s->Llead;
+        s->i_wire = (s->i_wire + g * (vb_oc - s->v_cap + s->ESR * i_load)) / (1 + g * (s->r0p + s->Rlead + s->ESR));
         s->v_cap += (s->i_wire - i_load) / s->Cbus * dt;
         s->vbus = s->v_cap + s->ESR * (s->i_wire - i_load);
         s->ibatt = s->i_wire;
