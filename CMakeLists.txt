@@ -16,3 +16,6 @@ target_compile_options(dronesim_core PRIVATE -Wall -Wextra)
 add_executable(dronesim src/cli.c)
 target_link_libraries(dronesim PRIVATE dronesim_core)
 target_compile_options(dronesim PRIVATE -Wall -Wextra)
+
+enable_testing()
+add_test(NAME failures COMMAND sh ${CMAKE_SOURCE_DIR}/tests/failures.sh $<TARGET_FILE:dronesim>)
