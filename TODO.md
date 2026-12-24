@@ -11,17 +11,22 @@ Status: `[ ]` not started · `[~]` in progress · `[x]` done
 - [~] **P0-2. Failure model: what burns, shorts or catches fire** (`core-engineer`)
   Done: health of every part with cause and time (`fault()` in `src/sim.c`), the timeline in the report and the page, and MOSFETs: avalanche and overheating heat the junction, 380 °C shorts the bridge across the bus. `tests/failures.sh` (`ctest`): 6S shorts a 1S quad with 20 V FETs (rating assumed) in about 7 ms, once its 10 V capacitor has vented.
   Capacitor: above 1.35 x rated its oxide conducts and it cooks itself, ripple through the ESR heats it too; it vents and only the board ceramics stay. Motor: magnets over Tmax lose flux for good (Kv up), enamel above its cut-through temperature (`motor_wire_t`, 230-350 °C by wire class; 150 °C only ages it) shorts turns.
+  BEC (`bec_vmax`): burns above 1.3 x its absolute maximum, and takes the flight controller, receiver and VTX with it; no motor commands after that. A bus below 2.5 V resets the flight controller too. "6S on a 1S quad" with 30 V FETs is settled: the 7 V regulator is dead at power-up, the quad never takes off.
+  Leads and XT60: heat by I²R against ampacity data. Wire over 200 °C: damaged insulation; 217 °C: the solder joints let go, open circuit. Silicone doesn't melt, so the insulation itself never opens the circuit.
+  Battery: 0 V at 10% below empty; drained below 2.5 V is lasting damage; over 80 °C it swells; at 150 °C it burns and the power is gone.
   Left:
+  - Battery: all cells are one cell, so no weak cell reverses first; sag alone below 2.5 V isn't counted as damage; damage doesn't raise the resistance; the fire itself doesn't heat anything around it; resistance doesn't depend on temperature or charge.
+  - BEC: the 36 V of klaudewerk is an estimate, the board's regulator isn't named; VTX and receiver don't fail on their own; the ESC's own gate driver and MCU supply aren't modelled.
+  - Leads: no heat flows into the pads or between wire and connector; hot wire only gains resistance in its own heating, not in the circuit; insulation that burns through and shorts the pair.
   - "40 V FETs on 8S" only degrades: spikes reach 52-54 V, but 5 nH of loop inductance holds too little energy to burn a FET. The 35 V capacitor doesn't decide it either: its bus peaks at 38 V, under the 40 V surge rating, and Chemi-Con ran a 35 V part at 1.14 x rated and 105 °C for 5000 h. Left to look at: the fast spikes hidden by averaged PWM (P1-4).
-  - "6S on a 1S quad" with 30 V FETs: the FETs survive, so the BEC and the motors have to decide it.
   - MOSFET: solder melting at about 217 °C, a short that burns open, wear from repeated avalanche.
   - Capacitor: a tiny one, or none from the start, has no PWM spikes in the model; they are only estimated after a failure. How soft the oxide is just above 1.35 x rated isn't known (a 25 V capacitor on 8S sits right on that edge).
   - Motor: hot spots in the winding, desync of a motor with shorted turns (the model keeps it turning at about half the thrust), a winding that burns open, a magnet temperature that is measured instead of estimated.
 
   Components should really break, and that should affect the flight:
-  - Battery: cell below 2.5 V under load -> damage; above 80 °C -> swelling/fire.
-  - BEC/flight controller/VTX/receiver: input above the allowed voltage -> burnt (a 1S AIO on 6S dies instantly).
-  - Leads/XT60: current above what the wire gauge allows -> insulation heating.
+  - [x] Battery: cell below 2.5 V under load -> damage; above 80 °C -> swelling/fire.
+  - [x] BEC/flight controller/VTX/receiver: input above the allowed voltage -> burnt (a 1S AIO on 6S dies instantly).
+  - [x] Leads/XT60: current above what the wire gauge allows -> insulation heating.
   Every component gets `health` (ok / degraded / failed) + cause + time. The report gets a failure timeline.
   Check: "6S on a 1S quad" and "40 V FETs on 8S" fail with a clear cause.
 
@@ -66,9 +71,9 @@ Status: `[ ]` not started · `[~]` in progress · `[x]` done
   2. `settle()` in `src/sim.c` doesn't converge with a high-resistance pack: the bench prints 0 rpm from 50% throttle up. Solve for the bus voltage by bisection; hover throttle uses it too.
   3. Warn when props hit each other: 7" is 178 mm, but the motors are 160 mm apart (largest that clears: about 6.3"). Say that the 7" button uses longer arms.
   4. Scale battery mass with cells and capacity in the page and add the difference to the total mass. It stays at 185 g, so an 8S 3000 heats about 3 times too fast.
-  5. An empty battery must be empty: `cell_ocv` holds 3.3 V below 0% charge, so the pack feeds the motors forever.
-  6. Battery fire: above a set temperature (about 150-200 °C, find a source) the pack dies, power goes, motors stop. The test build reached 413 °C. First piece of P0-2.
-  7. Brownout: the flight controller keeps flying at 0.78 V per cell. Below its minimum input it should reset and the motors stop. Part of P0-2.
+  5. Done: an empty battery is empty, `cell_ocv` falls to 0 V within 10% below 0% charge.
+  6. Done: at 150 °C the pack burns, power goes, motors stop. The test build burns after about 5 s of full throttle (partly item 4: its pack is too light).
+  7. Brownout: the flight controller keeps flying at 0.78 V per cell. Below its minimum input it should reset and the motors stop. Started: it resets below 2.5 V on the bus, whatever the board; left: the real minimum input of each BEC.
   Check: klaudewerk's thrust to weight matches its bench table; the test build gives a monotonic bench; full throttle on it ends in a dead battery, not 413 °C.
 
 - [ ] **P0-7. Low-throttle rpm error found by the replay** (`core-engineer`)
