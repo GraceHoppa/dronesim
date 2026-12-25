@@ -20,7 +20,8 @@ cmake -B build && cmake --build build -j
 ./build/dronesim klaudewerk.ini --replay log.csv   # model against a blackbox_decode CSV
 python3 plot.py flight.csv                         # plots from the log
 web/build.sh                                       # rebuild dronesim.html (clang + lld)
-ctest --test-dir build                             # failure model checks
+ctest --test-dir build                             # failure model checks and the what-if scenarios
+tests/scenarios.sh build/dronesim                  # the 20 scenarios, printed as a list
 ```
 Plain `make` works too.
 
@@ -30,8 +31,9 @@ Plain `make` works too.
 - `web/`: the live browser page. `page.html` (UI, English + Ukrainian), `web.c` (interface to the core), `shim.h` (libc pieces), `build.sh`. The result is `dronesim.html`: rebuild and commit it after changing the core, `klaudewerk.ini` or `web/`.
 - `third_party/`: Dear ImGui, ImPlot, stb_image_write, fonts.
 - `docs/research/`: research behind the TODO.
-- `tests/failures.sh`: builds that must break, or must not, and why.
-- Planned, not started: `gui/`, `presets/{motors,batteries,props,esc,frames,builds}/`, `src/bfcli.*`, `src/bf_sitl.*`.
+- `tests/failures.sh`: builds that must break, or must not, and why. `tests/scenarios.sh`: 20 what-if scenarios, expected against simulated.
+- `presets/builds/`: complete builds from 65 mm to 7 inch (the 5 inch one is `klaudewerk.ini`).
+- Planned, not started: `gui/`, `presets/{motors,batteries,props,esc,frames}/`, `src/bfcli.*`, `src/bf_sitl.*`.
 
 Physics conventions: body x forward, y left, z up; world z up. Betaflight Quad X motors, props in: M1 rear right CW, M2 front right CCW, M3 rear left CCW, M4 front left CW. Physics step 5 µs; gyro 8 kHz; PID 4 kHz.
 

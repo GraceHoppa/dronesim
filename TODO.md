@@ -41,7 +41,18 @@ Status: `[ ]` not started · `[~]` in progress · `[x]` done
   Stack: Dear ImGui + ImPlot (in `third_party/`) + GLFW + OpenGL 3.3 from the Arch repos.
   Check: `--screenshot` output has no broken characters or overlaps.
 
-- [ ] **P0-4. Catalogue of 1S / 3S / 6S builds and 20 compatibility scenarios** (`component-librarian` + `test-swarm`)
+- [~] **P0-4. Catalogue of 1S / 3S / 6S builds and 20 compatibility scenarios** (`component-librarian` + `test-swarm`)
+  Done: six builds (`klaudewerk.ini` and `presets/builds/`) and the 20 scenarios as a table in `tests/scenarios.sh` (`ctest`). 13 agree, 7 differ and are listed with the reason on every run.
+  Left:
+  - One file per component (`presets/{motors,batteries,...}`): needs an include key in `src/cfg.c`. Today each build is one complete file.
+  - 3": the model gives half the thrust of T-Motor's table at 50% throttle (it matches at 100%). Whoop motor resistance is an estimate. Whoop flight times come out about twice the real ones.
+  - Scenario 2, 1S on 6S: about 12 A at full throttle without lifting; the script's limit was 5 A.
+  - Scenario 3, 30 V FETs: degraded, not broken down (loop inductance holds too little energy).
+  - Scenario 4: the expectation looks wrong, a 1950Kv 5" hovers at about 35% on 4S.
+  - Scenario 8: PWM spikes aren't modelled (P1-4).
+  - Scenario 10: battery resistance doesn't depend on temperature.
+  - Scenario 11, a bug: the report's "raw gyro noise" subtracts the true rate, which already holds the shake, so imbalance never shows in it.
+  - Scenario 14: the report's stick-to-motor delay leaves out waiting for the next CRSF packet.
   - 2 real builds per class: 1S (65 and 75 mm whoop), 3S (3" and 3.5"), 6S (5" = klaudewerk, 7" long range). Each component is its own preset with a source and a note on what is estimated.
   - 20 "what if" scenarios with the expected outcome written down first:
     1. 6S battery on a 1S whoop -> AIO/ESC burns within milliseconds.

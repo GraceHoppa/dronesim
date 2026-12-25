@@ -22,6 +22,21 @@ Example: [report](docs/report.txt) and plots of the default scenario:
 
 ![plots](docs/flight.png)
 
+## Builds
+
+| Build | File | Hover throttle, model | Against real |
+|---|---|---|---|
+| 65 mm 1S whoop (BETAFPV Air65) | `presets/builds/65mm-1s-air65.ini` | 34% | a review says 35% |
+| 75 mm 1S whoop (BETAFPV Meteor75 Pro) | `presets/builds/75mm-1s-meteor75pro.ini` | 39% | no figure found |
+| 3" 3S (T-Motor F1404 4600KV) | `presets/builds/3in-3s-f1404.ini` | 39% | no such build to compare with |
+| 3.5" 3S (T-Motor F1404 3800KV) | `presets/builds/3.5in-3s-f1404.ini` | 35% | no such build to compare with |
+| 5" 6S freestyle | `klaudewerk.ini` | 22% | see below |
+| 7" 6S long range (iFlight XING2 2809) | `presets/builds/7in-6s-xing2-2809.ini` | 34% | a similar 7.5" quad: about 26% |
+
+Every number in the new files has its source or says `estimate`, and the top of each says where the model is off. Flight times of the whoops come out about twice what pilots get.
+
+`tests/scenarios.sh build/dronesim` runs 20 "what if" scenarios (6S on a 1S whoop, no capacitor, a 450 mAh pack on a 5"...) and prints what should happen against what the model says. 13 agree; the other 7 are listed with the likely reason.
+
 ## Checking it against your own quad
 
 `--replay` feeds the motor commands and voltage from your log into the model and compares motor speed, thrust and battery sag. It needs bidirectional DShot.
