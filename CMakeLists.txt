@@ -19,3 +19,4 @@ target_compile_options(dronesim PRIVATE -Wall -Wextra)
 
 enable_testing()
 add_test(NAME failures COMMAND sh ${CMAKE_SOURCE_DIR}/tests/failures.sh $<TARGET_FILE:dronesim>)
+add_test(NAME scenarios COMMAND sh ${CMAKE_SOURCE_DIR}/tests/scenarios.sh $<TARGET_FILE:dronesim>)
